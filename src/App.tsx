@@ -104,6 +104,7 @@ import {
   Play,
   PanelLeft,
   MessageSquare,
+  Table2 as SchemeIcon,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import { motion, AnimatePresence } from "motion/react";
@@ -143,6 +144,20 @@ import AnswerCardsGame from "./components/AnswerCardsGame";
 import LessonPlanGuide from "./components/LessonPlanGuide";
 import RegisterGuide, { RegisterGuideLink } from "./components/RegisterGuide";
 import ProfessionalDevelopment from "./components/ProfessionalDevelopment";
+import SchemeOfWork from "./components/SchemeOfWork";
+import SchemeReview from "./components/SchemeReview";
+import { syncLessonPlanColumn, type PlanForScheme } from "./lib/schemeOfWork";
+
+/** A lesson plan linked from a Scheme of Work ("…/#plan=<id>"). Read once at
+ *  start-up, before the hash is rewritten to the current view, and opened as
+ *  soon as the person is signed in. */
+const INITIAL_PLAN_LINK: string | null =
+  typeof window !== "undefined"
+    ? (() => {
+        const m = /^#plan=([^&]+)/.exec(window.location.hash);
+        return m ? decodeURIComponent(m[1]) : null;
+      })()
+    : null;
 import mammoth from "mammoth";
 import JSZip from "jszip";
 
@@ -2133,6 +2148,7 @@ const APP_VIEWS = [
   "reading-program",
   "poster",
   "html-host",
+  "scheme-of-work",
   "professional-development",
 ] as const;
 
@@ -3825,16 +3841,16 @@ function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
-const WeekSelector = ({
+/** The term to submit under. Its own box, so it sits in a row of buttons
+ *  as easily as above the week in the side panel. */
+const TermSelector = ({
   value,
   onChange,
-  label = "Submit for Week",
   className,
   selectClassName,
 }: {
   value: number;
-  onChange: (v: number) => void;
-  label?: string;
+  onChange: (t: number) => void;
   className?: string;
   selectClassName?: string;
 }) => (
@@ -3845,7 +3861,7 @@ const WeekSelector = ({
     )}
   >
     <span className="text-[10px] font-black uppercase text-[#064E3B]/60 tracking-wider whitespace-nowrap">
-      {label}:
+      Term:
     </span>
     <select
       value={value}
@@ -3855,17 +3871,72 @@ const WeekSelector = ({
         selectClassName,
       )}
     >
-      {/* Straight from TERM_WEEKS. This was a hardcoded count of 15, so a
-          16-week term left the last week unselectable — and the dates were
-          nowhere, leaving the teacher to work out which week they were in. */}
-      {TERM_WEEKS.map((w) => (
-        <option key={w.id} value={w.id}>
-          Week {w.id} · {termWeekLabel(w)}
+      {SCHOOL_TERMS.map((t) => (
+        <option key={t} value={t}>
+          Term {t}
         </option>
       ))}
     </select>
   </div>
 );
+
+const WeekSelector = ({
+  value,
+  onChange,
+  term = 1,
+  label = "Submit for Week",
+  className,
+  selectClassName,
+}: {
+  value: number;
+  onChange: (v: number) => void;
+  /** Whose weeks to list. Term 1 when not said. */
+  term?: number;
+  label?: string;
+  className?: string;
+  selectClassName?: string;
+}) => {
+  const weeks = TERM_CALENDAR[term] || [];
+  return (
+    <div
+      className={cn(
+        "flex items-center gap-2 bg-white/50 px-3 py-1.5 rounded-xl border-2 border-[#D1FAE5]",
+        className,
+      )}
+    >
+      <span className="text-[10px] font-black uppercase text-[#064E3B]/60 tracking-wider whitespace-nowrap">
+        {label}:
+      </span>
+      {weeks.length ? (
+        <select
+          value={value}
+          onChange={(e) => onChange(parseInt(e.target.value))}
+          className={cn(
+            "bg-transparent text-xs font-black text-[#064E3B] outline-none cursor-pointer",
+            selectClassName,
+          )}
+        >
+          {/* Straight from the term's calendar. This was a hardcoded count of
+              15, so a 16-week term left the last week unselectable — and the
+              dates were nowhere, leaving the teacher to work out which week
+              they were in. */}
+          {weeks.map((w) => (
+            <option key={w.id} value={w.id}>
+              Week {w.id} · {termWeekLabel(w)}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <span
+          className={cn("text-xs font-bold text-[#064E3B]/40 italic", selectClassName)}
+          title={`The weeks for Term ${term} have not been added yet`}
+        >
+          Weeks not added yet
+        </span>
+      )}
+    </div>
+  );
+};
 
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -5631,6 +5702,7 @@ const ADMIN_NAV: {
     ],
   },
   { id: "plans", label: "Lesson Plans", icon: FileText },
+  { id: "schemes", label: "Schemes of Work", icon: SchemeIcon },
   {
     id: "timetable",
     label: "Timetable",
@@ -5709,6 +5781,58 @@ const TERM_WEEKS: { id: number; start: string; end: string }[] = [
   { id: 15, start: "2026-12-07", end: "2026-12-11" }, // term ends
 ];
 
+/** Each term's weeks. Term 1 is TERM_WEEKS above and Term 2 is below; Term 3
+ *  is filled in when the school sets its dates — until then a teacher can
+ *  choose the term but there is no week to submit under, and Submit says so.
+ *  Submissions carry `term` beside `weekId`, so Week 3 of Term 2 can be told
+ *  apart from Week 3 of Term 1 once those weeks exist. */
+/* Term 2, 2026/2027, from the school's forms: eight weeks, with the
+   mid-term break (8–12 Feb) and the end-of-term break (8–23 Mar) unnumbered. */
+const TERM_2_WEEKS: { id: number; start: string; end: string }[] = [
+  { id: 1, start: "2027-01-06", end: "2027-01-08" }, // short opening week (Wed–Fri)
+  { id: 2, start: "2027-01-11", end: "2027-01-15" },
+  { id: 3, start: "2027-01-18", end: "2027-01-22" },
+  { id: 4, start: "2027-01-25", end: "2027-01-29" },
+  { id: 5, start: "2027-02-01", end: "2027-02-05" },
+  // 8–12 Feb is the mid-term break.
+  { id: 6, start: "2027-02-15", end: "2027-02-19" },
+  { id: 7, start: "2027-02-22", end: "2027-02-26" },
+  { id: 8, start: "2027-03-01", end: "2027-03-05" }, // term ends
+];
+
+const TERM_CALENDAR: Record<number, { id: number; start: string; end: string }[]> = {
+  1: TERM_WEEKS,
+  2: TERM_2_WEEKS,
+  3: [],
+};
+const SCHOOL_TERMS = [1, 2, 3];
+
+/** The term a submission was filed under; older ones carry none and are
+ *  all Term 1. */
+const submissionTerm = (p: any): number => {
+  const n = Number(p?.term);
+  return SCHOOL_TERMS.includes(n) ? n : 1;
+};
+
+/** One key per term week for the review filters. Term 1 keeps the plain
+ *  week number it always had; Term 2's Week 3 is 203, so the two are never
+ *  counted together. */
+const submissionWeekKey = (p: any): number => {
+  const w = Number(p?.weekId) || 0;
+  const t = submissionTerm(p);
+  return w > 0 && t > 1 ? t * 100 + w : w;
+};
+const weekKeyLabel = (key: number): string =>
+  key > 100 ? `Term ${Math.floor(key / 100)} · Week ${key % 100}` : `Week ${key}`;
+
+/** The term a plan names, read from "1", "Term 2", "T3"… When it names none,
+ *  the term its date falls in, else 1. */
+const termOfPlan = (c: any): number => {
+  const n = Number(/[1-3]/.exec(String(c?.lessonPlan?.term ?? ""))?.[0] || 0);
+  if (SCHOOL_TERMS.includes(n)) return n;
+  return getTermFromDate(c?.lessonPlan?.date || "") || 1;
+};
+
 /** "2026-08-26" → 826. Day-and-month only, so a plan dated in another year
  *  still lands in the right week rather than falling off the end. Safe here
  *  because no week in this term crosses into January. */
@@ -5739,7 +5863,12 @@ const dateTokens = (raw: string): string[] =>
     .map((part) => part.trim())
     .filter(Boolean);
 
-const weekFromOneDate = (dateStr: string): number | null => {
+/** A date's term: January to March is Term 2, while its weeks are known;
+ *  anything else is read against Term 1 as before. */
+const termForMonthDay = (mmdd: number): number =>
+  mmdd >= 101 && mmdd <= 331 && TERM_CALENDAR[2].length ? 2 : 1;
+
+const termWeekOfOneDate = (dateStr: string): { term: number; week: number } | null => {
   if (!dateStr) return null;
   const cleaned = dateStr.trim();
   if (!cleaned) return null;
@@ -5768,41 +5897,49 @@ const weekFromOneDate = (dateStr: string): number | null => {
   const year = d.getFullYear() || 2026;
 
   const mmdd = month * 100 + day;
+  const term = termForMonthDay(mmdd);
+  const weeks = TERM_CALENDAR[term];
 
   // The latest week that has already begun owns the date. That puts a weekend
   // or a mid-term break with the week just taught, which is where a teacher
   // dating a plan on the Saturday expects it to count.
   let owned: number | null = null;
-  for (const w of TERM_WEEKS) {
+  for (const w of weeks) {
     if (mmdd >= monthDayKey(w.start)) owned = w.id;
   }
-  if (owned !== null) return owned;
+  if (owned !== null) return { term, week: owned };
 
   // Before the term opens, or elsewhere in the year entirely: the nearest
   // week, so a date is never rejected outright.
-  let closest = TERM_WEEKS[0]?.id ?? 1;
+  let closest = weeks[0]?.id ?? 1;
   let smallest = Infinity;
-  for (const w of TERM_WEEKS) {
+  for (const w of weeks) {
     const diff = Math.abs(mmdd - monthDayKey(w.start));
     if (diff < smallest) {
       smallest = diff;
       closest = w.id;
     }
   }
-  return closest;
+  return { term, week: closest };
 };
 
-const getWeekFromDate = (dateStr: string): number | null => {
+const termWeekFromDate = (dateStr: string): { term: number; week: number } | null => {
   if (!dateStr) return null;
   for (const token of dateTokens(dateStr)) {
-    const week = weekFromOneDate(token);
-    if (week) return week;
+    const got = termWeekOfOneDate(token);
+    if (got) return got;
   }
   return null;
 };
 
-const getDateForWeek = (weekId: number): string =>
-  TERM_WEEKS.find((w) => w.id === weekId)?.start || TERM_WEEKS[0].start;
+const getWeekFromDate = (dateStr: string): number | null => termWeekFromDate(dateStr)?.week ?? null;
+const getTermFromDate = (dateStr: string): number | null => termWeekFromDate(dateStr)?.term ?? null;
+
+/** The first day of a term's week, for the plan's date. */
+const getDateForWeek = (weekId: number, term = 1): string => {
+  const weeks = TERM_CALENDAR[term]?.length ? TERM_CALENDAR[term] : TERM_WEEKS;
+  return weeks.find((w) => w.id === weekId)?.start || weeks[0].start;
+};
 
 // --- Components ---
 
@@ -8104,6 +8241,10 @@ export default function App() {
         isTemplateMode,
         workspaceMode,
       },
+      // The scheme week a plan was written from stays with it, so the
+      // scheme keeps it in that week's Lesson Plan column.
+      fromScheme:
+        userProjects.find((p: any) => p?.id === projectId)?.fromScheme ?? null,
     };
 
     try {
@@ -12126,6 +12267,12 @@ Return ONLY the raw HTML starting at <!doctype html> — no markdown fences, no 
       console.warn("SubmitToAdmin: No user logged in");
       return;
     }
+    if (!(TERM_CALENDAR[submitTerm] || []).length) {
+      alert(
+        `The weeks for Term ${submitTerm} have not been added yet, so this plan cannot be submitted under a week. Choose Term 1, or wait until the Term ${submitTerm} weeks are added.`,
+      );
+      return;
+    }
 
     // Fixing a plan that was sent back: update that same submission so the
     // reviewers see one plan moving through the flow, not a pile of copies.
@@ -12145,6 +12292,7 @@ Return ONLY the raw HTML starting at <!doctype html> — no markdown fences, no 
           content: signPlanForSubmission(forWeek),
           timestamp: Date.now(),
           weekId: selectedWeekForSubmission,
+          term: submitTerm,
           title: buildSubmissionTitle(forWeek, selectedWeekForSubmission),
           ...submissionIdentity(),
           reviewStage: "pending_hod",
@@ -12211,6 +12359,7 @@ Return ONLY the raw HTML starting at <!doctype html> — no markdown fences, no 
           timestamp: Date.now(),
           content: signPlanForSubmission(forWeek),
           weekId: selectedWeekForSubmission,
+          term: submitTerm,
           // A plan is a lesson plan however the teacher arrived at it. Taking
           // this from workspaceMode filed submissions under whatever mode was
           // last set, and the reviewer's lesson-plan filters then skipped them.
@@ -12310,6 +12459,7 @@ Return ONLY the raw HTML starting at <!doctype html> — no markdown fences, no 
             timestamp: Date.now(),
             content: signPlanForSubmission(p.content),
             weekId: wk,
+            term: termOfPlan(p.content),
             category: p.category || "lesson-plan",
             title: buildSubmissionTitle(p.content, wk),
             status: "submitted",
@@ -13025,6 +13175,7 @@ Return ONLY the raw HTML starting at <!doctype html> — no markdown fences, no 
             timestamp: Date.now(),
             content: signPlanForSubmission(forWeek),
             weekId: wk,
+            term: termOfPlan(p.content),
             category: p.category || "lesson-plan",
             title: buildSubmissionTitle(forWeek, wk),
             status: "submitted",
@@ -13078,6 +13229,7 @@ Return ONLY the raw HTML starting at <!doctype html> — no markdown fences, no 
         timestamp: Date.now(),
         content: signPlanForSubmission(forWeek),
         weekId: wk,
+        term: termOfPlan(project.content),
         category: project.category || "lesson-plan",
         title: buildSubmissionTitle(forWeek, wk),
         status: "submitted",
@@ -13101,7 +13253,233 @@ Return ONLY the raw HTML starting at <!doctype html> — no markdown fences, no 
     }
   };
 
+  /** Open a lesson plan by id — from a Scheme of Work's Lesson Plan column or
+   *  a "#plan=" link. The teacher's own plan opens to edit; anyone else's
+   *  (an admin checking a scheme) opens read-only. */
+  /** `asReviewer` opens it read-only even when it is the signed-in account's
+   *  own plan — the admin's Schemes of Work page always reads, never edits. */
+  const openPlanById = async (planId: string, asReviewer = false) => {
+    const own = userProjects.find((p: any) => p.id === planId);
+    if (own) return loadProject(own, asReviewer);
+    try {
+      const found: any = await store.get("projects", planId);
+      if (found) return loadProject(found, asReviewer || found.userId !== user?.uid);
+    } catch (err) {
+      console.error("Could not open the linked lesson plan:", err);
+    }
+    alert("That lesson plan could not be opened. It may have been deleted, or it belongs to another teacher.");
+  };
+
+  /** One week of a Scheme of Work, turned into a lesson plan.
+   *
+   *  The AI drafts the week from what the scheme says (topic, subtopic,
+   *  outline, resources) and the draft is the plan itself, so the teacher
+   *  edits it rather than copying from a side panel. The plan is saved before
+   *  anything opens, and the scheme row is linked to it first (`linkBack`), so
+   *  the next click on that row opens this plan instead of writing another. */
+  const createPlanFromScheme = async (
+    w: {
+      schemeId: string | null;
+      subject: string;
+      yearGroup: string;
+      term: number;
+      academicYear: string;
+      week: string;
+      date: string;
+      topic: string;
+      subtopic: string;
+      outline: string;
+      resources: string;
+    },
+    linkBack: (planId: string, title: string) => Promise<string | null>,
+  ) => {
+    if (!user) return;
+    const weekNum = Number(/\d+/.exec(w.week || "")?.[0]) || 1;
+    // "26.8.2026 - 28.8.2026" → "2026-08-26", which is what the plan's date
+    // box holds and what files it under the right week.
+    const d = /(\d{1,2})[./-](\d{1,2})[./-](\d{4})/.exec(w.date || "");
+    const isoDate = d
+      ? `${d[3]}-${d[2].padStart(2, "0")}-${d[1].padStart(2, "0")}`
+      : new Date().toISOString().split("T")[0];
+    const subj = w.subject || lpSubject || subject || "General";
+    const year = w.yearGroup || yearGroup || "General";
+    const topicLine = [w.topic, w.subtopic].map((s) => s.trim()).filter(Boolean).join(" — ");
+    const activity = [
+      w.outline.trim() && `What the Scheme of Work sets for this week:\n${w.outline.trim()}`,
+      w.resources.trim() && `Resources the scheme suggests:\n${w.resources.trim()}`,
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+
+    setGeneratingMessage(`Writing a lesson plan for Week ${weekNum}${w.topic ? ` · ${w.topic}` : ""}…`);
+    setIsGenerating(true);
+    try {
+      const weekData: any = await generateWeeklyPlan(
+        activity,
+        weekNum,
+        {
+          yearGroup: year,
+          lexileLevel,
+          subject: subj,
+          numSlides: 0,
+          numQuestions: 0,
+          questionTypes: [],
+          days: [],
+        },
+        "",
+        topicLine,
+        "",
+      );
+      if (!weekData) throw new Error("The AI did not return a plan. Please try again.");
+      const blank = makeBlankLessonPlanContent(subj, year);
+      const lp = blank.lessonPlan!;
+      // The AI's list already folds in the scheme's resources, but it tends to
+      // drop links. Any scheme line it did not carry over (a link, usually) is
+      // added back, so nothing the teacher listed goes missing.
+      const aiRes = String(weekData.resources || "").trim();
+      const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+      const missing = w.resources
+        .split("\n")
+        .map((l) => l.trim())
+        .filter((l) => l && !norm(aiRes).includes(norm(l).slice(0, 24)));
+      const resources = [aiRes, ...missing].filter(Boolean).join("\n");
+      const planContent: EduContent = {
+        ...blank,
+        lessonTitle: `${subj} — ${year} — Week ${weekNum}${w.topic ? `: ${w.topic}` : ""}`,
+        lessonPlan: {
+          ...lp,
+          term: String(w.term || lp.term || "1"),
+          academicYear: w.academicYear || lp.academicYear,
+          date: isoDate,
+          overallTopic: w.topic.trim() || weekData.topic || "",
+          subTopic: w.subtopic.trim() || weekData.subTopic || "",
+          weeklyBreakdown: [
+            {
+              ...weekData,
+              week: weekNum,
+              topic: w.topic.trim() || weekData.topic || "",
+              subTopic: w.subtopic.trim() || weekData.subTopic || "",
+              resources,
+            },
+          ],
+        } as any,
+      };
+      const id = Math.random().toString(36).substring(2, 15);
+      const title = deriveProjectTitle(planContent);
+      const project = {
+        id,
+        userId: user.uid,
+        folderId:
+          activeFolderId && folders.some((f: any) => f?.id === activeFolderId)
+            ? activeFolderId
+            : null,
+        timestamp: Date.now(),
+        title,
+        category: "lesson-plan",
+        status: "draft",
+        teacherName,
+        content: planContent,
+        // Which scheme week this plan was written from.
+        fromScheme: w.schemeId ? { id: w.schemeId, week: w.week } : null,
+        settings: { includeStory, isTemplateMode, workspaceMode: "lesson-plan" },
+      };
+      await store.put("projects", id, project);
+      setUserProjects((prev: any[]) => [project, ...prev.filter((p: any) => p?.id !== id)]);
+      // Linked and saved before the scheme page goes away.
+      const schemeId = await linkBack(id, title);
+      if (schemeId) setSchemeOpenId(schemeId);
+      setLessonPlanSuggestion(null);
+      loadProject(project);
+    } catch (err: any) {
+      handleEduError(err, "Create lesson plan from scheme");
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  /* ── A scheme's Lesson Plan column follows the teacher's plans ──────────
+     Whenever the teacher's projects change (a plan saved, renamed, made for a
+     week, deleted), each of their schemes has its Lesson Plan column brought
+     up to date and saved — that column only. Nothing else in the scheme moves
+     and its status stays as it is, so a submitted or approved scheme stays
+     so, and the admin's Schemes of Work page shows the latest plans as soon
+     as this lands. Runs in the teacher's own app, on their own schemes. */
+  const schemeSyncBusy = useRef(new Set<string>());
+  useEffect(() => {
+    if (!user || isFetchingProjects) return;
+    const t = window.setTimeout(() => {
+      const mine = userProjects.filter((p: any) => p?.userId === user.uid);
+      const existingIds = new Set<string>(mine.map((p: any) => String(p.id)));
+      const plans: PlanForScheme[] = mine
+        .filter((p: any) => p?.category !== "scheme-of-work" && isLessonPlanProject(p))
+        .map((p: any) => {
+          const lp = p.content?.lessonPlan || {};
+          const term = termOfPlan(p.content);
+          const weeks = Array.isArray(lp.weeklyBreakdown) ? lp.weeklyBreakdown : [];
+          // A plan for one week only: the week it was submitted under, else
+          // the week its date falls in, else its own week number.
+          let week = 0;
+          if (weeks.length <= 1) {
+            const fromDate = termWeekFromDate(lp.date || "");
+            week =
+              Number(submittedWeekByProject.get(p.id)) ||
+              (fromDate && fromDate.term === term ? fromDate.week : 0) ||
+              Number(weeks[0]?.week) ||
+              0;
+          }
+          return {
+            id: String(p.id),
+            title: p.title || deriveProjectTitle(p.content) || "Lesson plan",
+            subject: planSubjectOf(p),
+            yearGroup: planYearOf(p),
+            term,
+            week,
+            fromSchemeId: p.fromScheme?.id || undefined,
+            fromWeek: p.fromScheme?.week || undefined,
+            at: Number(p.timestamp) || 0,
+          };
+        });
+      for (const rec of mine) {
+        if (rec?.category !== "scheme-of-work" || !rec?.content?.scheme) continue;
+        if (schemeSyncBusy.current.has(rec.id)) continue;
+        const next = syncLessonPlanColumn(rec.content.scheme, rec.id, plans, existingIds, {
+          subject: (a, b) => sameSubject(a, b),
+          year: (a, b) => sameYearGroup(a, b),
+        });
+        if (!next) continue;
+        // Everything as it was — status, submitted date, review, timestamp —
+        // with the new Lesson Plan column.
+        const { updatedAt, ...base } = rec;
+        const record = { ...base, content: { ...rec.content, scheme: next } };
+        schemeSyncBusy.current.add(rec.id);
+        store
+          .put("projects", rec.id, record)
+          .then(() =>
+            setUserProjects((prev: any[]) => prev.map((p: any) => (p?.id === rec.id ? record : p))),
+          )
+          .catch((err: any) => console.error("Could not update the scheme's lesson plans:", err))
+          .finally(() => schemeSyncBusy.current.delete(rec.id));
+      }
+    }, 1500);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userProjects, isFetchingProjects, user?.uid, submittedWeekByProject]);
+
+  const planLinkOpened = useRef(false);
+  useEffect(() => {
+    if (!INITIAL_PLAN_LINK || !user || planLinkOpened.current || isFetchingProjects) return;
+    planLinkOpened.current = true;
+    openPlanById(INITIAL_PLAN_LINK);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, isFetchingProjects]);
+
   const loadProject = (project: any, reviewMode: boolean = false) => {
+    // A scheme of work has its own editor and none of the lesson state below.
+    if (project?.category === "scheme-of-work") {
+      setSchemeOpenId(project.id);
+      setCurrentView("scheme-of-work");
+      return;
+    }
     setCurrentProjectId(project.id);
     // A plan saved while Student Activity was its own row opens with it
     // already part of Activities, so nothing in it goes missing.
@@ -14833,9 +15211,12 @@ Return ONLY the raw HTML starting at <!doctype html> — no markdown fences, no 
     | "reading-program"
     | "poster"
     | "html-host"
+    | "scheme-of-work"
     | "professional-development"
     | "admin"
   >("home");
+  /** The saved scheme to open when the Scheme of Work tool is entered. */
+  const [schemeOpenId, setSchemeOpenId] = useState<string | null>(null);
   const [previousView, setPreviousView] = useState<
     "home" | "educator-suite" | "admin"
   >("home");
@@ -14900,6 +15281,7 @@ Return ONLY the raw HTML starting at <!doctype html> — no markdown fences, no 
     | "assignments"
     | "duty"
     | "plans"
+    | "schemes"
     | "members"
     | "cover"
     | "classrooms"
@@ -16480,7 +16862,7 @@ Return ONLY the raw HTML starting at <!doctype html> — no markdown fences, no 
 
   /** Which term week the list is narrowed to, if any. */
   const atSelectedWeek = (p: any): boolean =>
-    !submissionWeekFilter || Number(p?.weekId) === submissionWeekFilter;
+    !submissionWeekFilter || submissionWeekKey(p) === submissionWeekFilter;
 
   /** The division a teacher is in, by whatever name they were written under.
    *
@@ -16668,7 +17050,7 @@ Return ONLY the raw HTML starting at <!doctype html> — no markdown fences, no 
   const filterScope = (): string[] =>
     [
       reviewFilter !== "all" ? REVIEW_STAGES[reviewFilter as ReviewStage]?.short : "",
-      submissionWeekFilter > 0 ? `Week ${submissionWeekFilter}` : "",
+      submissionWeekFilter > 0 ? weekKeyLabel(submissionWeekFilter) : "",
       submissionDivisionFilter,
     ].filter(Boolean) as string[];
 
@@ -17060,16 +17442,38 @@ Return ONLY the raw HTML starting at <!doctype html> — no markdown fences, no 
   useEffect(() => {
     const rawDate = content?.lessonPlan?.date || lpDate;
     if (rawDate) {
-      const calculatedWeek = getWeekFromDate(rawDate);
-      if (calculatedWeek && calculatedWeek !== selectedWeekForSubmission) {
-        setSelectedWeekForSubmission(calculatedWeek);
+      const got = termWeekFromDate(rawDate);
+      if (got && got.week !== selectedWeekForSubmission) {
+        setSelectedWeekForSubmission(got.week);
+      }
+      // A date in another term's weeks moves the plan to that term, or the
+      // picker would list one term's weeks with another's week chosen.
+      if (got && got.term !== termOfPlan(content?.lessonPlan ? content : { lessonPlan: { term: lpTerm } })) {
+        setLpTerm(String(got.term));
+        if (content?.lessonPlan) updateLessonPlanMetadata("term", String(got.term));
       }
     }
   }, [content?.lessonPlan?.date, lpDate]);
 
-  const handleWeekSelectionChange = (weekId: number) => {
+  /** The term being submitted under: the plan's own Term, so the side panel
+   *  and Lesson Settings never disagree. */
+  const submitTerm = termOfPlan(content?.lessonPlan ? content : { lessonPlan: { term: lpTerm } });
+  const handleTermSelectionChange = (t: number) => {
+    setLpTerm(String(t));
+    if (content?.lessonPlan) updateLessonPlanMetadata("term", String(t));
+    // The same week number in the new term (its own dates), or its first
+    // week when it has fewer.
+    const weeks = TERM_CALENDAR[t] || [];
+    if (weeks.length)
+      handleWeekSelectionChange(
+        weeks.some((w) => w.id === selectedWeekForSubmission) ? selectedWeekForSubmission : weeks[0].id,
+        t,
+      );
+  };
+
+  const handleWeekSelectionChange = (weekId: number, term: number = submitTerm) => {
     setSelectedWeekForSubmission(weekId);
-    const mappedDate = getDateForWeek(weekId);
+    const mappedDate = getDateForWeek(weekId, term);
     setLpDate(mappedDate);
     if (content?.lessonPlan) {
       updateLessonPlanMetadata("date", mappedDate);
@@ -24561,6 +24965,42 @@ Return ONLY the raw HTML starting at <!doctype html> — no markdown fences, no 
             </div>
           )}
 
+          {adminTab === "schemes" && (
+            <SchemeReview
+              store={store}
+              reviewerName={teacherName}
+              // The teacher's current plan, read-only — as a submitted plan opens.
+              onOpenPlan={(id: string) => openPlanById(id, true)}
+              pipeline={{
+                reviewerRole: reviewerRoleLabel,
+                teacherFolders: submittedFolderGroups
+                  .filter((g) => g.teacherFolder)
+                  .map((g) => ({ id: g.id, name: g.name, names: g.names })),
+                sameTeacher: (a, b) => sameTeacherIdentity(a, b),
+                teacherLabel: (n) => teacherDisplayName(canonicalTeacherName(n)),
+                divisionOf: divisionForTeacherName,
+                divisions: [...SCHOOL_DIVISIONS, NO_DIVISION],
+                isVisible: isSupervisedSubmission,
+                // The same rules as the lesson plans folders: a scoped
+                // reviewer sees only their teachers, and My Teachers Only
+                // narrows to the ones they picked.
+                folderVisible: (f) =>
+                  f.names.some((n) => isVisibleTeacherName(n)) &&
+                  (!onlyMyTeachers ||
+                    supervisedTeachers.length === 0 ||
+                    supervisedTeachers.some((n) =>
+                      f.names.some((fn) => sameTeacherIdentity(fn, n)),
+                    )),
+                onlyMine: onlyMyTeachers,
+                supervised: supervisedTeachers,
+                staff: getActiveStaffList(teachers)
+                  .filter((t: any) => isVisibleTeacherName(t.name))
+                  .map((t: any) => t.name),
+                setSupervision: persistSupervision,
+              }}
+            />
+          )}
+
           {adminTab === "plans" && (
             <div className="max-w-6xl mx-auto space-y-6 sm:space-y-8 pb-20">
               <div className="flex flex-col md:flex-row justify-between items-start md:items-center bg-white p-5 sm:p-8 rounded-[1.75rem] sm:rounded-[2.5rem] shadow-xl border-b-8 border-black/5 gap-4">
@@ -24882,7 +25322,7 @@ Return ONLY the raw HTML starting at <!doctype html> — no markdown fences, no 
                   const weeks = Array.from(
                     new Set([
                       ...atStage
-                        .map((p: any) => Number(p?.weekId))
+                        .map((p: any) => submissionWeekKey(p))
                         .filter((n: number) => n > 0),
                       // The week being filtered on stays listed even when
                       // nothing matches it, or there is no chip to press to
@@ -24909,7 +25349,7 @@ Return ONLY the raw HTML starting at <!doctype html> — no markdown fences, no 
                                 : "bg-white text-[#064E3B]/60 border-[#D1FAE5] hover:border-[#059669]",
                             )}
                           >
-                            Week {n}
+                            {weekKeyLabel(n)}
                             <span
                               className={cn(
                                 "inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full text-[9px] font-black",
@@ -24920,7 +25360,7 @@ Return ONLY the raw HTML starting at <!doctype html> — no markdown fences, no 
                             >
                               {
                                 atStage.filter(
-                                  (p: any) => Number(p?.weekId) === n,
+                                  (p: any) => submissionWeekKey(p) === n,
                                 ).length
                               }
                             </span>
@@ -25406,7 +25846,9 @@ Return ONLY the raw HTML starting at <!doctype html> — no markdown fences, no 
                                     submitted anything for it. */}
                                 {trackerWeeks.map((week) => {
                                   const forWeek = mySubmissions.filter(
-                                    (p: any) => p.weekId === week.id,
+                                    (p: any) =>
+                                      p.weekId === week.id &&
+                                      submissionTerm(p) === 1,
                                   );
                                   return (
                                     <td
@@ -25601,7 +26043,8 @@ Return ONLY the raw HTML starting at <!doctype html> — no markdown fences, no 
                                           submittedProjects.filter(
                                             (p) =>
                                               matchProject(p) &&
-                                              p.weekId === week.id,
+                                              p.weekId === week.id &&
+                                              submissionTerm(p) === 1,
                                           );
                                         const submission = cellPlans[0];
 
@@ -25751,7 +26194,7 @@ Return ONLY the raw HTML starting at <!doctype html> — no markdown fences, no 
                             submissionDivisionFilter || "any division"
                           }${
                             submissionWeekFilter > 0
-                              ? ` for Week ${submissionWeekFilter}`
+                              ? ` for ${weekKeyLabel(submissionWeekFilter)}`
                               : ""
                           }${reviewFilter === "all" ? "" : " at this stage"}.`
                         : reviewFilter !== "all"
@@ -25856,9 +26299,9 @@ Return ONLY the raw HTML starting at <!doctype html> — no markdown fences, no 
                                         size={15}
                                         className="text-[#059669] shrink-0"
                                       />
-                                      <span className="text-xs font-black text-[#064E3B] whitespace-nowrap">
+                                      <span className="text-xs font-black text-[#064E3B] leading-tight">
                                         {project.weekId
-                                          ? `Week ${project.weekId}`
+                                          ? weekKeyLabel(submissionWeekKey(project))
                                           : "—"}
                                       </span>
                                     </div>
@@ -31022,6 +31465,12 @@ Return ONLY the raw HTML starting at <!doctype html> — no markdown fences, no 
                   desc: "Pedagogical Programs",
                 },
                 {
+                  id: "scheme-of-work",
+                  name: "Scheme of Work",
+                  icon: SchemeIcon,
+                  desc: "A term's plan, week by week",
+                },
+                {
                   id: "slides",
                   name: "Presentation",
                   icon: Presentation,
@@ -31111,7 +31560,10 @@ Return ONLY the raw HTML starting at <!doctype html> — no markdown fences, no 
                       }
                       setCurrentView("notes");
                     } else if (tool.id === "lesson-plan") resetLessonPlan();
-                    else setCurrentView(tool.id as any);
+                    else if (tool.id === "scheme-of-work") {
+                      setSchemeOpenId(null);
+                      setCurrentView("scheme-of-work");
+                    } else setCurrentView(tool.id as any);
                   }}
                   className="group p-4 bg-white rounded-2xl border-2 border-transparent hover:border-[#FACC15] hover:shadow-xl transition-all text-left space-y-2.5 relative overflow-hidden"
                 >
@@ -31408,9 +31860,15 @@ Return ONLY the raw HTML starting at <!doctype html> — no markdown fences, no 
                     </thead>
                     <tbody>
                       {subject.plans.map((plan: any) => {
-                        const week = trackerWeeks.find(
-                          (w) => w.id === plan.weekId,
+                        // That term's own week and dates.
+                        const termNo = submissionTerm(plan);
+                        const calWeek = (TERM_CALENDAR[termNo] || []).find(
+                          (w) => w.id === Number(plan.weekId),
                         );
+                        const week = calWeek && {
+                          label: termNo > 1 ? `Term ${termNo} · Week ${calWeek.id}` : `Week ${calWeek.id}`,
+                          dates: termWeekLabel(calWeek),
+                        };
                         const stage = getReviewStage(plan);
                         const formattedDate = new Date(
                           plan.timestamp,
@@ -32008,7 +32466,9 @@ Return ONLY the raw HTML starting at <!doctype html> — no markdown fences, no 
               className="flex items-center gap-2 text-[#064E3B]/60 font-bold hover:text-[#064E3B] transition-colors"
             >
               <Home size={18} />{" "}
-              {previousView === "admin"
+              {(previousView as string) === "scheme-of-work"
+                ? "Scheme of Work"
+                : previousView === "admin"
                 ? "Admin Portal"
                 : previousView === "home"
                   ? "Home"
@@ -32045,9 +32505,14 @@ Return ONLY the raw HTML starting at <!doctype html> — no markdown fences, no 
                 >
                   <PlusCircle size={14} /> Save
                 </button>
+                <TermSelector
+                  value={submitTerm}
+                  onChange={handleTermSelectionChange}
+                />
                 <WeekSelector
                   value={selectedWeekForSubmission}
                   onChange={handleWeekSelectionChange}
+                  term={submitTerm}
                 />
                 <button
                   onClick={() => submitToAdmin()}
@@ -33833,7 +34298,9 @@ Return ONLY the raw HTML starting at <!doctype html> — no markdown fences, no 
               className="flex items-center gap-2 text-[#064E3B]/60 font-bold hover:text-[#064E3B] transition-colors"
             >
               <Home size={18} />{" "}
-              {previousView === "admin"
+              {(previousView as string) === "scheme-of-work"
+                ? "Scheme of Work"
+                : previousView === "admin"
                 ? "Admin Portal"
                 : previousView === "home"
                   ? "Home"
@@ -33962,9 +34429,14 @@ Return ONLY the raw HTML starting at <!doctype html> — no markdown fences, no 
                           Generate Slides
                         </button>
                         <div className="flex items-center gap-4">
+                          <TermSelector
+                            value={submitTerm}
+                            onChange={handleTermSelectionChange}
+                          />
                           <WeekSelector
                             value={selectedWeekForSubmission}
                             onChange={handleWeekSelectionChange}
+                            term={submitTerm}
                           />
                           <button
                             onClick={() => submitToAdmin()}
@@ -36484,7 +36956,9 @@ Return ONLY the raw HTML starting at <!doctype html> — no markdown fences, no 
               className="flex items-center gap-2 text-[#064E3B]/60 font-bold hover:text-[#064E3B] transition-colors"
             >
               <Home size={18} />{" "}
-              {previousView === "admin"
+              {(previousView as string) === "scheme-of-work"
+                ? "Scheme of Work"
+                : previousView === "admin"
                 ? "Admin Portal"
                 : previousView === "home"
                   ? "Home"
@@ -36554,9 +37028,14 @@ Return ONLY the raw HTML starting at <!doctype html> — no markdown fences, no 
                       Generate Slides
                     </button>
                     <div className="flex items-center gap-4">
+                      <TermSelector
+                        value={submitTerm}
+                        onChange={handleTermSelectionChange}
+                      />
                       <WeekSelector
                         value={selectedWeekForSubmission}
                         onChange={handleWeekSelectionChange}
+                        term={submitTerm}
                       />
                       <button
                         onClick={() => submitToAdmin()}
@@ -37896,7 +38375,9 @@ Return ONLY the raw HTML starting at <!doctype html> — no markdown fences, no 
               className="flex items-center gap-2 text-[#064E3B]/60 font-bold hover:text-[#064E3B] transition-colors"
             >
               <Home size={18} />{" "}
-              {previousView === "admin"
+              {(previousView as string) === "scheme-of-work"
+                ? "Scheme of Work"
+                : previousView === "admin"
                 ? "Admin Portal"
                 : previousView === "home"
                   ? "Home"
@@ -38598,16 +39079,19 @@ Return ONLY the raw HTML starting at <!doctype html> — no markdown fences, no 
      *  spans several weeks answers with all of them, so it turns up under
      *  each rather than under none. */
     const planWeeks = (p: any): number[] => {
+      // Keyed by term as the review filters are: Term 2's Week 3 is 203.
+      const t = termOfPlan(p?.content);
+      const key = (n: number) => (t > 1 ? t * 100 + n : n);
       const filed = Number(submittedWeekByProject.get(p.id)) || 0;
       const weeks = p?.content?.lessonPlan?.weeklyBreakdown || [];
       if (weeks.length === 1) {
         const one = filed || Number(weeks[0]?.week) || 0;
-        return one ? [one] : [];
+        return one ? [key(one)] : [];
       }
       const spanned = weeks
         .map((w: any) => Number(w?.week))
         .filter((n: number) => n > 0);
-      return spanned.length ? spanned : filed ? [filed] : [];
+      return (spanned.length ? spanned : filed ? [filed] : []).map(key);
     };
 
     // Weeks are read from the plans left after the year and subject shelves,
@@ -39058,9 +39542,11 @@ Return ONLY the raw HTML starting at <!doctype html> — no markdown fences, no 
                         <button
                           key={`w-${n}`}
                           onClick={() => setLpWeekFilter(on ? 0 : n)}
-                          title={`Week ${n} — ${termWeekLabel(
-                            TERM_WEEKS.find((w) => w.id === n) || TERM_WEEKS[0],
-                          )}`}
+                          title={(() => {
+                            const cal = TERM_CALENDAR[Math.floor(n / 100) || 1] || TERM_WEEKS;
+                            const w = cal.find((x) => x.id === n % 100);
+                            return `${weekKeyLabel(n)}${w ? ` — ${termWeekLabel(w)}` : ""}`;
+                          })()}
                           className={cn(
                             "px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider border-2 transition-all",
                             on
@@ -39068,7 +39554,7 @@ Return ONLY the raw HTML starting at <!doctype html> — no markdown fences, no 
                               : "bg-white text-[#064E3B] border-[#D1FAE5] hover:border-[#059669]",
                           )}
                         >
-                          Week {n}
+                          {weekKeyLabel(n)}
                           <span className="ml-1.5 opacity-60">
                             {countForWeek(n)}
                           </span>
@@ -39496,7 +39982,9 @@ Return ONLY the raw HTML starting at <!doctype html> — no markdown fences, no 
               className="flex items-center gap-2 text-[#064E3B]/60 font-bold hover:text-[#064E3B] transition-colors"
             >
               <Home size={18} />{" "}
-              {previousView === "admin"
+              {(previousView as string) === "scheme-of-work"
+                ? "Scheme of Work"
+                : previousView === "admin"
                 ? "Admin Portal"
                 : previousView === "home"
                   ? "Home"
@@ -39758,9 +40246,16 @@ Return ONLY the raw HTML starting at <!doctype html> — no markdown fences, no 
                       <p className="text-[10px] font-black uppercase text-[#064E3B]/40 tracking-widest">
                         Submit to Admin
                       </p>
+                      <TermSelector
+                        value={submitTerm}
+                        onChange={handleTermSelectionChange}
+                        className="w-full justify-between bg-white py-2"
+                        selectClassName="text-right"
+                      />
                       <WeekSelector
                         value={selectedWeekForSubmission}
                         onChange={handleWeekSelectionChange}
+                        term={submitTerm}
                         className="w-full justify-between bg-white py-2"
                         selectClassName="text-right"
                       />
@@ -44370,6 +44865,43 @@ Return ONLY the raw HTML starting at <!doctype html> — no markdown fences, no 
             className="flex-1 flex overflow-hidden"
           >
             {renderPosterView()}
+          </motion.div>
+        )}
+        {currentView === "scheme-of-work" && user && (
+          <motion.div
+            key="scheme-of-work"
+            initial={{ opacity: 0, x: 20 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -20 }}
+            className="flex-1 flex overflow-hidden"
+          >
+            <SchemeOfWork
+              // A fresh sheet for each account: nothing open from the last
+              // person signed in on this computer carries over.
+              key={user.uid}
+              store={store}
+              userId={user.uid}
+              teacherName={teacherName}
+              folderId={activeFolderId}
+              // Only this teacher's own schemes — never another account's,
+              // even for a moment while the list reloads after a sign-in.
+              saved={userProjects.filter(
+                (p: any) => p?.category === "scheme-of-work" && p?.userId === user.uid,
+              )}
+              openId={schemeOpenId}
+              defaultSubject={lpSubject || subject}
+              defaultYearGroup={yearGroup}
+              subjectGroups={CAMBRIDGE_SUBJECTS}
+              onOpenPlan={openPlanById}
+              onCreatePlan={createPlanFromScheme}
+              onSaved={(rec: any) =>
+                setUserProjects((prev: any[]) => [
+                  rec,
+                  ...prev.filter((p: any) => p?.id !== rec.id),
+                ])
+              }
+              onBack={() => setCurrentView("educator-suite")}
+            />
           </motion.div>
         )}
         {currentView === "html-host" && (

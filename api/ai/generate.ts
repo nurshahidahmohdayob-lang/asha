@@ -60,6 +60,8 @@ export default async function handler(req: any, res: any) {
       suggestWeeklyInput,
       importLessonPlan,
       suggestReflection,
+      suggestSchemeWeek,
+      importSchemeOfWork,
       translateContent,
       generateEduNotes,
       relevelReadingPassage,
@@ -131,6 +133,14 @@ export default async function handler(req: any, res: any) {
       // The reflection draft. lessonInput carries the whole prompt.
       case "reflection":
         result = await suggestReflection(options?.plan, options);
+        break;
+      // Ideas for one week of a Scheme of Work, from its topic.
+      case "schemeWeek":
+        result = await suggestSchemeWeek(options || {});
+        break;
+      // A teacher's uploaded scheme with no table the browser could map.
+      case "schemeImport":
+        result = await importSchemeOfWork(options || {});
         break;
       // The marking scheme for a worksheet that has already been written.
       case "answerScheme":

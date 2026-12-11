@@ -3030,6 +3030,290 @@ Return the plan as JSON. Leave any field the document does not cover as "".`;
   } as LessonPlan;
 }
 
+/** Ideas for one week of a Scheme of Work, from the topic the teacher typed.
+ *
+ *  "suggest" builds on what is already in the row — the teacher's own words
+ *  stay and the gaps are filled. "regenerate" is a fresh take, different from
+ *  what is there, for when the first idea did not suit. Either way the
+ *  teacher reads it and edits it before anything leaves the page.
+ *
+ *  No web addresses: a model asked for links invents plausible ones that go
+ *  nowhere, and a dead link in a scheme handed to a Head of Department is
+ *  worse than none. It names the site and what to look for instead. */
+export async function suggestSchemeWeek(options: {
+  subject: string;
+  yearGroup: string;
+  term?: number;
+  theme?: string;
+  week: string;
+  date?: string;
+  topic: string;
+  subtopic?: string;
+  outline?: string;
+  resources?: string;
+  /** "language" splits the outline into the four strands of a language
+   *  scheme; anything else is the single outline. */
+  template?: "normal" | "language";
+  listening?: string;
+  reading?: string;
+  writing?: string;
+  grammar?: string;
+  /** "KS3" and the like, so the pitch suits the stage. */
+  stage?: string;
+  /** "Week 3: My Feelings · Managing feelings", so weeks do not repeat. */
+  otherWeeks?: string[];
+  mode?: "suggest" | "regenerate";
+}): Promise<{
+  subtopic: string;
+  outline: string;
+  resources: string;
+  listening?: string;
+  reading?: string;
+  writing?: string;
+  grammar?: string;
+}> {
+  if (typeof window !== "undefined") {
+    return callAiProxy("schemeWeek", "", options);
+  }
+  const said = (v: any) => (v ?? "").toString().trim();
+  const topic = said(options.topic);
+  if (!topic) throw new Error("Type the week's topic first.");
+  const regenerate = options.mode === "regenerate";
+  const lang = options.template === "language";
+  const current = [
+    said(options.subtopic) && `Subtopic: ${said(options.subtopic)}`,
+    !lang && said(options.outline) && `Outline of learning content:\n${said(options.outline)}`,
+    lang && said(options.listening) && `Listening/Speaking:\n${said(options.listening)}`,
+    lang && said(options.reading) && `Reading:\n${said(options.reading)}`,
+    lang && said(options.writing) && `Writing:\n${said(options.writing)}`,
+    lang && said(options.grammar) && `Language focus/Grammar:\n${said(options.grammar)}`,
+    said(options.resources) && `Suggested resources:\n${said(options.resources)}`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+
+  const prompt = `You are helping a teacher at Zera International School (Cambridge curriculum, Johor Bahru) fill in ONE week of a term's Scheme of Work.
+
+Subject: ${said(options.subject) || "(not given)"}
+Class: ${said(options.yearGroup) || "(not given)"}${said(options.stage) ? ` (${said(options.stage)})` : ""}
+${options.term ? `Term: ${options.term}\n` : ""}${said(options.theme) ? `Term theme: ${said(options.theme)}\n` : ""}${options.week}${said(options.date) ? ` (${said(options.date)})` : ""}
+Topic for this week: ${topic}
+${options.otherWeeks?.length ? `\nOther weeks in this scheme — do not repeat their content:\n${options.otherWeeks.slice(0, 20).join("\n")}\n` : ""}
+${current ? (regenerate
+    ? `\nWhat the row says now:\n${current}\n\nThe teacher wants a DIFFERENT idea. Take another angle on the topic: a different subtopic, a different "Do now" starter and different activities. Do not reuse any activity, experiment or starter from above, even reworded.\n`
+    : `\nWhat the teacher has written so far — KEEP their words and ideas, correct the grammar, and complete what is missing:\n${current}\n`)
+  : ""}
+${lang ? `This is a LANGUAGE scheme: the outline of learning content is split into four strands. Return six fields, pitched for this class's age:
+
+subtopic — a short title for this week's lesson within the topic (a few words).
+
+listening — Listening/Speaking: two or three lines, one per line, of what the pupils listen to, discuss, present or perform this week.
+
+reading — Reading: two or three lines of the text(s) they read and what they do with them (skills such as skimming, inference, vocabulary in context).
+
+writing — Writing: two or three lines of what they write this week and the focus of it.
+
+grammar — Language focus/Grammar: one to three lines naming the grammar, punctuation, spelling or vocabulary point and how it is practised.
+
+resources — what the teacher needs, one item per line: classroom materials first (texts, cards, a video, objects), then up to two places to find more, written as "Site name — what to search for there" (Oak National Academy, BBC Bitesize, Twinkl, Cambridge resources). NEVER write a web address.
+
+Keep it practical and specific to the topic. Plain text only — no markdown, no asterisks.` : `Return three fields, pitched for this class's age:
+
+subtopic — a short title for this week's lesson within the topic (a few words).
+
+outline — the outline of learning content, as plain text lines in this order:
+  1) One or two sentences of what the children will learn or be able to do.
+  2) "Do now: " then a short starter the teacher can run in the first five minutes.
+  3) Three or four numbered activities, one per line: "1. Activity name — what the children do".
+  4) Finally one line for the children's own task, starting "Individual activity: ", "Group activity: " or "Worksheet: ".
+
+resources — what the teacher needs, one item per line: classroom materials first (cards, paper, a video, objects), then up to two places to find more, written as "Site name — what to search for there" (Oak National Academy, BBC Bitesize, Twinkl, Cambridge resources). NEVER write a web address.
+
+Keep it practical and specific to the topic. Plain text only — no markdown, no asterisks.`}`;
+
+  const response = await generateContentWithRetry({
+    contents: { parts: [{ text: prompt }] },
+    config: {
+      responseMimeType: "application/json",
+      // The models think before they answer and that counts against this;
+      // at 1,200 the JSON was cut off before it closed.
+      maxOutputTokens: 3000,
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: lang
+          ? {
+              subtopic: { type: Type.STRING },
+              listening: { type: Type.STRING },
+              reading: { type: Type.STRING },
+              writing: { type: Type.STRING },
+              grammar: { type: Type.STRING },
+              resources: { type: Type.STRING },
+            }
+          : {
+              subtopic: { type: Type.STRING },
+              outline: { type: Type.STRING },
+              resources: { type: Type.STRING },
+            },
+      },
+    },
+  });
+  let parsed: any = {};
+  try {
+    parsed = JSON.parse(response.text || "{}");
+  } catch {
+    throw new Error("The suggestion came back in a shape that could not be read. Please try again.");
+  }
+  // Belt and braces on the no-links rule: an address that slipped through is
+  // dropped, the words around it kept.
+  const noLinks = (v: any) =>
+    said(v)
+      .replace(/\s*[-–—:(]?\s*https?:\/\/\S+\)?/gi, "")
+      .replace(/\*\*/g, "")
+      .trim();
+  return {
+    subtopic: noLinks(parsed.subtopic),
+    outline: noLinks(parsed.outline),
+    resources: noLinks(parsed.resources),
+    ...(lang
+      ? {
+          listening: noLinks(parsed.listening),
+          reading: noLinks(parsed.reading),
+          writing: noLinks(parsed.writing),
+          grammar: noLinks(parsed.grammar),
+        }
+      : {}),
+  };
+}
+
+/** A teacher's own Scheme of Work, read from a file that had no table the
+ *  browser could map (a PDF, plain text, an unusual layout), sorted into the
+ *  template's columns. This is copying, not writing: the teacher's words go
+ *  across as they are, and the browser then fits the weeks into the school's
+ *  calendar. */
+export async function importSchemeOfWork(options: {
+  text: string;
+  fileName?: string;
+}): Promise<{
+  subject: string;
+  yearGroup: string;
+  term: number;
+  theme: string;
+  termMaterials: string;
+  academicYear: string;
+  rows: Array<{
+    week: string;
+    date: string;
+    note: string;
+    topic: string;
+    subtopic: string;
+    outline: string;
+    listening: string;
+    reading: string;
+    writing: string;
+    grammar: string;
+    resources: string;
+    lessonPlan: string;
+    remark: string;
+  }>;
+}> {
+  if (typeof window !== "undefined") {
+    return callAiProxy("schemeImport", "", options);
+  }
+  const text = (options?.text ?? "").toString().trim().slice(0, 40000);
+  if (!text) throw new Error("The file had no words to read.");
+
+  const prompt = `Below is a teacher's Scheme of Work, read out of a file${options.fileName ? ` called "${options.fileName}"` : ""}. Where it was a table, " | " separates the cells and each line is one row of the table; " / " is a line break inside a cell.
+
+Copy it into the school's template, one entry in "rows" per week, in order. COPY the teacher's words exactly as written — do not rewrite, shorten, summarise, add to, correct or translate anything. If a week's content is split across several lines, join it into that week's fields with line breaks.
+
+For each week:
+- week: "Week N" when the file numbers the week, else "".
+- date: the week's dates exactly as written, else "".
+- topic, subtopic: as written ("" if the file has no such column).
+- outline: the outline / learning content / objectives / activities for that week, keeping its line breaks and numbering.
+- listening, reading, writing, grammar: ONLY when the file splits the learning content into language strands (Listening/Speaking, Reading, Writing, Language Focus/Grammar) — copy each strand into its field and leave outline "". Otherwise leave these four "".
+- resources: the resources or materials, one per line. Keep any web address, written as "label - https://…" on its own line.
+- lessonPlan: a link to that week's lesson plan, if the file has one ("label - https://…"), else "".
+- remark: anything written as a remark or note for that week.
+- note: "" for a teaching week. For a row that is only a break, holiday or exam week with no teaching, put its words here (e.g. "Mid-term Break") and leave the other content fields "".
+
+Also, from the heading if it says: subject (e.g. "Science"), yearGroup as "Year N", term as 1, 2 or 3 (0 if not said), theme, termMaterials (materials for the whole term), academicYear (e.g. "2026/2027"). Use "" for anything the file does not say. Never invent weeks or content.
+
+THE FILE:
+${text}`;
+
+  const response = await generateContentWithRetry({
+    contents: { parts: [{ text: prompt }] },
+    config: {
+      responseMimeType: "application/json",
+      // A whole term copied out, plus the thinking the models do first.
+      maxOutputTokens: 16000,
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          subject: { type: Type.STRING },
+          yearGroup: { type: Type.STRING },
+          term: { type: Type.NUMBER },
+          theme: { type: Type.STRING },
+          termMaterials: { type: Type.STRING },
+          academicYear: { type: Type.STRING },
+          rows: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                week: { type: Type.STRING },
+                date: { type: Type.STRING },
+                note: { type: Type.STRING },
+                topic: { type: Type.STRING },
+                subtopic: { type: Type.STRING },
+                outline: { type: Type.STRING },
+                listening: { type: Type.STRING },
+                reading: { type: Type.STRING },
+                writing: { type: Type.STRING },
+                grammar: { type: Type.STRING },
+                resources: { type: Type.STRING },
+                lessonPlan: { type: Type.STRING },
+                remark: { type: Type.STRING },
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+  let parsed: any = {};
+  try {
+    parsed = JSON.parse(response.text || "{}");
+  } catch {
+    throw new Error("The scheme came back in a shape that could not be read. Please try again.");
+  }
+  const said = (v: any) => (v ?? "").toString().replace(/\*\*/g, "").trim();
+  return {
+    subject: said(parsed.subject),
+    yearGroup: said(parsed.yearGroup),
+    term: [1, 2, 3].includes(Number(parsed.term)) ? Number(parsed.term) : 0,
+    theme: said(parsed.theme),
+    termMaterials: said(parsed.termMaterials),
+    academicYear: said(parsed.academicYear),
+    rows: (Array.isArray(parsed.rows) ? parsed.rows : []).map((r: any) => ({
+      week: said(r?.week),
+      date: said(r?.date),
+      note: said(r?.note),
+      topic: said(r?.topic),
+      subtopic: said(r?.subtopic),
+      outline: said(r?.outline),
+      listening: said(r?.listening),
+      reading: said(r?.reading),
+      writing: said(r?.writing),
+      grammar: said(r?.grammar),
+      resources: said(r?.resources),
+      lessonPlan: said(r?.lessonPlan),
+      remark: said(r?.remark),
+    })),
+  };
+}
+
 /** A first draft of the reflection, written from the plan the teacher taught.
  *
  *  A reflection is written at the end of a long day about a lesson taught
