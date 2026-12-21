@@ -13,7 +13,9 @@
    "shahidah.a" and "Nur Shahidah" are one folder, not two. */
 
 import { Fragment, useEffect, useMemo, useState } from "react";
+import SchemeGuide from "./SchemeGuide";
 import {
+  BookOpen,
   Calendar,
   Check,
   CheckCircle,
@@ -147,6 +149,7 @@ export default function SchemeReview({ store, reviewerName, pipeline, onOpenPlan
   /** The teacher folder that is open (its id); null for All Submissions. */
   const [folderId, setFolderId] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [zipBusy, setZipBusy] = useState<string | null>(null);
   const [comment, setComment] = useState("");
   /** "<status>:<scheme id>" while that change is being saved. */
@@ -362,13 +365,23 @@ export default function SchemeReview({ store, reviewerName, pipeline, onOpenPlan
 
   return (
     <div className="max-w-[1400px] mx-auto space-y-6 pb-20">
-      <div className="bg-white p-5 sm:p-8 rounded-[1.75rem] sm:rounded-[2.5rem] shadow-xl border-b-8 border-black/5">
-        <h3 className="text-3xl font-black text-[#064E3B] flex items-center gap-3">
-          <Table2 className="text-[#059669]" /> Schemes of Work
-        </h3>
-        <p className="text-[#064E3B]/60 font-bold mt-1">
-          Check the schemes teachers have submitted ({waiting} waiting)
-        </p>
+      {guideOpen && <SchemeGuide onClose={() => setGuideOpen(false)} />}
+      <div className="bg-white p-5 sm:p-8 rounded-[1.75rem] sm:rounded-[2.5rem] shadow-xl border-b-8 border-black/5 flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h3 className="text-3xl font-black text-[#064E3B] flex items-center gap-3">
+            <Table2 className="text-[#059669]" /> Schemes of Work
+          </h3>
+          <p className="text-[#064E3B]/60 font-bold mt-1">
+            Check the schemes teachers have submitted ({waiting} waiting)
+          </p>
+        </div>
+        <button
+          onClick={() => setGuideOpen(true)}
+          title="How the Scheme of Work works — the same guide the teachers have"
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-black text-xs uppercase tracking-wider bg-[#FEFCE8] text-[#854D0E] border-2 border-[#FDE68A] hover:border-[#EAB308] transition-all"
+        >
+          <BookOpen size={16} /> Guide
+        </button>
       </div>
 
       {/* Review pipeline: the same filters as submitted lesson plans. */}

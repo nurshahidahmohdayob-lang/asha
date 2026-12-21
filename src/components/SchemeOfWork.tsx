@@ -22,6 +22,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
+  BookOpen,
   ChevronLeft,
   Download,
   FilePlus2,
@@ -38,6 +39,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { importSchemeOfWork, suggestSchemeWeek } from "../services/geminiService";
+import SchemeGuide from "./SchemeGuide";
 import {
   fitIntoTemplate,
   importedTemplate,
@@ -282,6 +284,7 @@ export default function SchemeOfWork({
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   /** What the last upload did, shown above the sheet until dismissed. */
   const [uploadNote, setUploadNote] = useState("");
+  const [guideOpen, setGuideOpen] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const dirty = useRef(false);
 
@@ -829,6 +832,7 @@ export default function SchemeOfWork({
 
   return (
     <div className="flex-1 flex flex-col bg-[#FDFBF7] overflow-hidden">
+      {guideOpen && <SchemeGuide onClose={() => setGuideOpen(false)} />}
       {/* Top bar, as the other tools have it. */}
       <div className="min-h-16 bg-white border-b-2 border-[#D1FAE5] flex flex-wrap items-center justify-between gap-2 px-3 sm:px-6 py-2 z-20 shrink-0">
         <button
@@ -909,6 +913,13 @@ export default function SchemeOfWork({
                 ))}
               </select>
             )}
+            <button
+              onClick={() => setGuideOpen(true)}
+              title="How the Scheme of Work works — a short interactive guide"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-black text-xs uppercase tracking-wider bg-[#FEFCE8] text-[#854D0E] border-2 border-[#FDE68A] hover:border-[#EAB308] transition-all"
+            >
+              <BookOpen size={16} /> Guide
+            </button>
             <div className="flex-1" />
             <button
               onClick={suggestAll}

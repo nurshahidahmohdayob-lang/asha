@@ -1,0 +1,869 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ZERA Scheme of Work – Teacher Guide</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700;9..40,800;9..40,900&family=Caveat:wght@700&display=swap">
+<style>
+  :root{
+    --green:#0A4F29; --deep:#064E3B; --mid:#059669; --leaf:#5E8B3F;
+    --mint:#D1FAE5; --mint2:#F0FDF4; --cream:#FDFBF7; --gold:#BF9A34;
+    --yellow:#FACC15; --ink:#0D0D0D; --muted:#5B6B63; --red:#DC2626; --amber:#F59E0B;
+    --sky:#0EA5E9; --pink:#EC4899; --violet:#8B5CF6;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:#0b2a1b;overflow:hidden;
+    font-family:"DM Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink)}
+  button,input,select,textarea{font:inherit}
+  button{cursor:pointer}
+
+  /* ── The stage: a 1600×900 canvas scaled to fit any screen ── */
+  #stage{position:absolute;left:50%;top:50%;width:1600px;height:900px;transform-origin:center center}
+  .slide{position:absolute;inset:0;background:var(--cream);border-radius:22px;overflow:hidden;
+    opacity:0;visibility:hidden;transform:translateX(40px);transition:opacity .45s ease,transform .45s ease,visibility .45s}
+  .slide.on{opacity:1;visibility:visible;transform:none}
+  .slide.back{transform:translateX(-40px)}
+  .pad{position:absolute;inset:0;padding:64px 80px 92px}
+
+  /* Decorative blobs */
+  .blob{position:absolute;border-radius:50%;filter:blur(2px);opacity:.55;pointer-events:none}
+  .b1{width:420px;height:420px;background:radial-gradient(circle at 30% 30%,#FDE68A,#FACC15 60%,transparent 70%);right:-120px;top:-140px}
+  .b2{width:360px;height:360px;background:radial-gradient(circle at 40% 40%,#A7F3D0,#34D399 60%,transparent 70%);left:-140px;bottom:-160px}
+  .b3{width:260px;height:260px;background:radial-gradient(circle,#FBCFE8,#F472B6 60%,transparent 70%);right:180px;bottom:-140px;opacity:.35}
+
+  /* Type */
+  .kicker{display:inline-flex;align-items:center;gap:10px;font-size:15px;font-weight:900;letter-spacing:.18em;
+    text-transform:uppercase;color:var(--mid);background:#fff;border:2px solid var(--mint);padding:8px 16px;border-radius:999px}
+  .kicker .n{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--yellow);color:var(--deep);letter-spacing:0}
+  h1{font-size:76px;line-height:1.02;margin:22px 0 0;color:var(--deep);font-weight:900;letter-spacing:-.02em}
+  h2{font-size:52px;line-height:1.08;margin:18px 0 0;color:var(--deep);font-weight:900;letter-spacing:-.015em}
+  .lead{font-size:25px;line-height:1.45;color:var(--muted);margin:16px 0 0;max-width:1100px;font-weight:500}
+  .hand{font-family:Caveat,cursive;color:var(--gold);font-size:34px}
+  .hl{background:linear-gradient(transparent 58%,#FDE68A 58%);padding:0 4px}
+
+  /* Bottom bar */
+  #bar{position:absolute;left:0;right:0;bottom:0;height:70px;display:flex;align-items:center;gap:18px;padding:0 28px;
+    background:#fff;border-top:2px solid var(--mint);border-radius:0 0 22px 22px;z-index:50}
+  #bar .crest{height:40px}
+  #bar .ttl{font-weight:800;color:var(--deep);font-size:16px;white-space:nowrap}
+  #dots{display:flex;gap:7px;flex:1;justify-content:center;flex-wrap:wrap}
+  #dots button{width:12px;height:12px;border-radius:50%;border:0;background:#CDE7DA;padding:0;transition:.2s}
+  #dots button.on{background:var(--deep);width:30px;border-radius:999px}
+  .navb{display:inline-flex;align-items:center;gap:8px;border:2px solid var(--mint);background:#fff;color:var(--deep);
+    font-weight:900;font-size:15px;padding:10px 18px;border-radius:14px;transition:.15s}
+  .navb:hover{border-color:var(--mid)}
+  .navb.primary{background:var(--deep);color:#fff;border-color:var(--deep)}
+  .navb.primary:hover{background:var(--mid);border-color:var(--mid)}
+  .navb:disabled{opacity:.35;cursor:default}
+  #count{font-weight:800;color:var(--muted);font-size:15px;min-width:64px;text-align:center}
+  #progress{position:absolute;left:0;top:0;height:6px;background:linear-gradient(90deg,var(--mid),var(--yellow));z-index:60;transition:width .4s}
+
+  /* Common UI pieces that copy the app */
+  .card{background:#fff;border:2px solid var(--mint);border-radius:24px;box-shadow:0 18px 40px rgba(6,78,59,.10)}
+  .lbl{font-size:12px;font-weight:900;letter-spacing:.16em;text-transform:uppercase;color:#7C7A65}
+  .chipbtn{border:2px solid var(--mint);background:#fff;color:#4b6b5f;border-radius:14px;padding:10px 12px;font-weight:900;font-size:17px;transition:.15s;text-align:center}
+  .chipbtn small{display:block;font-size:12px;font-weight:700;opacity:.7;margin-top:2px}
+  .chipbtn:hover{border-color:var(--mid)}
+  .chipbtn.on{background:var(--deep);border-color:var(--deep);color:#fff}
+  .field{border:2px solid var(--mint);border-radius:12px;padding:10px 12px;font-weight:700;color:var(--deep);background:#fff;font-size:17px;width:100%}
+  .tbtn{display:inline-flex;align-items:center;gap:8px;padding:11px 16px;border-radius:12px;border:2px solid var(--mint);
+    background:#fff;color:var(--deep);font-weight:900;font-size:13px;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap}
+  .tbtn.dark{background:var(--deep);border-color:var(--deep);color:#fff}
+  .tbtn.gold{background:var(--gold);border-color:var(--gold);color:#fff}
+  .tbtn.green{color:var(--mid)}
+  .tbtn.red{color:var(--red);border-color:#FEE2E2;padding:11px 12px}
+
+  table.sow{width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px;background:#fff}
+  table.sow th{background:var(--green);color:#fff;border:1px solid #111827;padding:8px 6px;font-weight:800;font-size:13px}
+  table.sow th.rem{background:var(--gold)}
+  table.sow th.str{background:var(--leaf);font-weight:700;font-size:12px}
+  table.sow td{border:1px solid #111827;padding:7px 8px;vertical-align:top;line-height:1.35}
+  table.sow td.wk{background:var(--green);color:#fff;font-weight:800;text-align:center;white-space:nowrap}
+  table.sow td.ghost{color:#C8CCD0}
+  .plchip{display:flex;align-items:flex-start;gap:6px;background:var(--mint2);border:1px solid var(--mint);border-radius:9px;padding:6px 8px;
+    color:#047857;font-weight:800;font-size:13px;margin-bottom:5px;animation:pop .35s ease}
+  .plchip a{flex:1;color:#047857;text-decoration:none;cursor:pointer}
+  .plchip a:hover{text-decoration:underline}
+  .plchip .x{border:0;background:none;color:#9CA3AF;font-size:15px;line-height:1;padding:0 2px}
+  .plchip .x:hover{color:var(--red)}
+  .createbtn{width:100%;border:0;border-radius:9px;background:#047857;color:#fff;font-weight:900;font-size:13px;padding:9px 6px;
+    display:flex;align-items:center;justify-content:center;gap:6px}
+  .createbtn:disabled{background:#F3F4F6;color:#9CA3AF;cursor:not-allowed}
+  .sugg{display:flex;gap:14px;margin-top:8px}
+  .sugg button{border:0;background:none;color:var(--mid);font-weight:900;font-size:13px;padding:0}
+  .sugg button:hover{text-decoration:underline}
+  .flash{animation:flash 1.2s ease}
+  @keyframes flash{0%{background:#FEF08A}100%{background:transparent}}
+  @keyframes pop{0%{transform:scale(.85);opacity:0}100%{transform:none;opacity:1}}
+  @keyframes shake{0%,100%{transform:none}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+  .shake{animation:shake .3s ease 2}
+  .spin{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,.5);border-top-color:#fff;border-radius:50%;animation:sp .8s linear infinite}
+  @keyframes sp{to{transform:rotate(360deg)}}
+
+  .tip{display:flex;gap:14px;align-items:flex-start;background:#FFFBEB;border:2px solid #FDE68A;border-radius:18px;padding:16px 20px;
+    font-size:19px;line-height:1.4;color:#78350F;font-weight:600}
+  .tip b{color:#92400E}
+  .tip .ic{font-size:26px;line-height:1}
+  .note{display:flex;gap:12px;align-items:flex-start;background:var(--mint2);border:2px solid var(--mint);border-radius:18px;padding:14px 18px;
+    font-size:18px;line-height:1.4;color:var(--deep);font-weight:600}
+  .steps{display:grid;gap:14px;margin-top:26px}
+  .step{display:flex;gap:16px;align-items:flex-start;font-size:22px;line-height:1.4;color:#24453a;font-weight:500}
+  .step .num{flex:0 0 auto;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-weight:900;color:#fff;font-size:20px}
+  .c1{background:var(--mid)}.c2{background:var(--sky)}.c3{background:var(--violet)}.c4{background:var(--pink)}.c5{background:var(--amber)}
+  .msg{min-height:28px;font-size:17px;font-weight:700;color:var(--mid);margin-top:10px}
+  .msg.warn{color:#B45309}
+  .try{display:inline-flex;align-items:center;gap:8px;font-family:Caveat,cursive;font-size:32px;color:var(--pink);transform:rotate(-3deg)}
+</style>
+</head>
+<body>
+<div id="progress"></div>
+<div id="stage">
+
+<!-- 1 · Title -->
+<section class="slide" data-title="Welcome">
+  <div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>
+  <div class="pad" style="display:flex;flex-direction:column;justify-content:center">
+    <img src="%%LOGO%%" alt="Zera International School" style="height:92px;width:auto;align-self:flex-start">
+    <h1 style="margin-top:40px;font-size:96px">Scheme of Work<br><span style="color:var(--mid)">Teacher Guide</span></h1>
+    <p class="lead" style="font-size:28px">How to plan your term in the school's own form, link each week to a lesson plan, and send it for checking — with everything kept in step automatically.</p>
+    <div style="display:flex;gap:16px;margin-top:40px;align-items:center">
+      <button class="navb primary" style="font-size:20px;padding:16px 28px" onclick="go(1)">Start the guide →</button>
+      <button class="navb" style="font-size:20px;padding:16px 24px" onclick="go(1)">Contents</button>
+      <span class="hand" style="margin-left:18px">Use ← → keys or the buttons below</span>
+    </div>
+  </div>
+</section>
+
+<!-- 2 · Contents -->
+<section class="slide" data-title="Contents">
+  <div class="blob b1" style="opacity:.3"></div>
+  <div class="pad">
+    <span class="kicker">What's inside</span>
+    <h2>Contents</h2>
+    <div id="toc" style="display:grid;grid-template-columns:1fr 1fr;gap:14px 40px;margin-top:34px"></div>
+  </div>
+</section>
+
+<!-- 3 · Where to find it / screen at a glance -->
+<section class="slide" data-title="The screen at a glance">
+  <div class="pad">
+    <span class="kicker"><span class="n">1</span>Getting started</span>
+    <h2>Open it from Educator Studio</h2>
+    <p class="lead">Educator Studio → <b>Scheme of Work</b>. <span class="try">Tap each button to see what it does ↓</span></p>
+    <div class="card" style="margin-top:26px;padding:22px 24px">
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap" id="toolbar">
+        <button class="tbtn" data-k="new">📄 New Scheme</button>
+        <button class="tbtn" data-k="up">⬆ Upload Scheme</button>
+        <button class="tbtn" data-k="my" style="text-transform:none;letter-spacing:0;font-size:15px">My schemes (2)… ▾</button>
+        <span style="flex:1"></span>
+        <button class="tbtn green" data-k="all">✨ Suggest all weeks</button>
+        <button class="tbtn dark" data-k="dl">⬇ Download HTML</button>
+        <button class="tbtn gold" data-k="sub">➤ Submit</button>
+        <button class="tbtn red" data-k="del">🗑</button>
+      </div>
+      <div id="tbinfo" class="note" style="margin-top:20px;min-height:110px;font-size:21px">👆 Choose a button above.</div>
+    </div>
+    <div class="tip" style="margin-top:22px"><span class="ic">💾</span><div>There is no Save button — your scheme <b>saves itself</b> a moment after each change. Look for <b>✓ Saved</b> in the top-right corner.</div></div>
+  </div>
+</section>
+
+<!-- 4 · Set up -->
+<section class="slide" data-title="Choose your form">
+  <div class="pad">
+    <span class="kicker"><span class="n">2</span>Set up the sheet</span>
+    <h2>Choose the key stage, template, subject, year and term</h2>
+    <div style="display:grid;grid-template-columns:640px 1fr;gap:34px;margin-top:24px">
+      <div class="card" style="padding:22px">
+        <div class="lbl">Key Stage</div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:6px" id="ks"></div>
+        <div class="lbl" style="margin-top:14px">Template</div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:6px" id="tpl"></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px">
+          <div><div class="lbl">Subject</div><select class="field" id="subj" style="margin-top:6px"></select></div>
+          <div><div class="lbl">Year</div><select class="field" id="year" style="margin-top:6px"></select></div>
+        </div>
+        <div class="lbl" style="margin-top:14px">Term</div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:6px" id="term"></div>
+        <div class="msg" id="setupmsg"></div>
+      </div>
+      <div>
+        <div id="setuptable"></div>
+        <div class="steps" style="margin-top:20px;gap:10px">
+          <div class="step" style="font-size:19px"><span class="num c1" style="width:32px;height:32px;font-size:16px">✓</span><div><b>Key stage</b> sets the years you can pick: KS1 &amp; KS2 (Year 1–6), KS3 (Year 7–9), KS4 (Year 10–11).</div></div>
+          <div class="step" style="font-size:19px"><span class="num c2" style="width:32px;height:32px;font-size:16px">✓</span><div><b>Language</b> splits the outline into Listening/Speaking, Reading, Writing and Language Focus/Grammar. English and other languages start on it.</div></div>
+          <div class="step" style="font-size:19px"><span class="num c3" style="width:32px;height:32px;font-size:16px">✓</span><div><b>Term</b> fills in the school's own dates, breaks and holidays for you (Term 1 and Term 2).</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 5 · Fill a week -->
+<section class="slide" data-title="Fill in each week">
+  <div class="pad">
+    <span class="kicker"><span class="n">3</span>Write the weeks</span>
+    <h2>Type the topic — let Suggest do the rest</h2>
+    <p class="lead">Type a <b>Topic</b>, then press <b>Suggest</b>. It fills the subtopic, outline and resources and keeps anything you already wrote. <b>Regenerate</b> gives a different idea. <span class="try">Try it ↓</span></p>
+    <div class="card" style="margin-top:22px;padding:0;overflow:hidden">
+      <table class="sow">
+        <colgroup><col style="width:7%"><col style="width:11%"><col style="width:14%"><col style="width:15%"><col style="width:33%"><col style="width:20%"></colgroup>
+        <thead><tr><th>Term 2</th><th>Date</th><th>Topic</th><th>Subtopic</th><th>Outline of Learning Content</th><th>Suggested Resources</th></tr></thead>
+        <tbody><tr style="height:250px">
+          <td class="wk">Week 2</td><td>11.1.2027 -<br>15.1.2027</td>
+          <td><input id="ftopic" class="field" style="font-size:15px;padding:8px" placeholder="Type the topic…" value="Plants"></td>
+          <td id="fsub" class="ghost"></td>
+          <td><div id="fout" style="min-height:150px;white-space:pre-line"></div>
+            <div class="sugg"><button id="fsugg">✨ Suggest</button><button id="fregen">↻ Regenerate</button></div></td>
+          <td id="fres" style="white-space:pre-line"></td>
+        </tr></tbody>
+      </table>
+    </div>
+    <div class="msg" id="fillmsg"></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:6px">
+      <div class="tip"><span class="ic">⚡</span><div><b>Suggest all weeks</b> (top bar) fills every week that has a topic but no outline yet — one after another.</div></div>
+      <div class="tip"><span class="ic">👀</span><div>The AI is a starting point. <b>Read every week and edit it</b> — it never sends anything until you do.</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 6 · Upload -->
+<section class="slide" data-title="Already have a scheme? Upload it">
+  <div class="blob b2" style="opacity:.3"></div>
+  <div class="pad">
+    <span class="kicker"><span class="n">4</span>Shortcut</span>
+    <h2>Already have a scheme? Upload it</h2>
+    <p class="lead">Press <b>Upload Scheme</b> and choose your file. Your words are poured into the school's template; the school's dates and holidays are kept.</p>
+    <div style="display:flex;gap:22px;margin-top:40px;align-items:center">
+      <div style="display:grid;grid-template-columns:repeat(2,170px);gap:14px">
+        <div class="card" style="padding:22px;text-align:center;font-size:44px">📘<div style="font-size:18px;font-weight:900;color:var(--deep)">Word</div></div>
+        <div class="card" style="padding:22px;text-align:center;font-size:44px">📕<div style="font-size:18px;font-weight:900;color:var(--deep)">PDF</div></div>
+        <div class="card" style="padding:22px;text-align:center;font-size:44px">📗<div style="font-size:18px;font-weight:900;color:var(--deep)">Excel</div></div>
+        <div class="card" style="padding:22px;text-align:center;font-size:44px">🌐<div style="font-size:18px;font-weight:900;color:var(--deep)">Web page</div></div>
+      </div>
+      <div style="font-size:70px;color:var(--mid)" id="uparrow">➜</div>
+      <div class="card" style="flex:1;padding:24px">
+        <div class="lbl">What happens</div>
+        <div class="steps" style="margin-top:12px">
+          <div class="step"><span class="num c1">1</span><div>A table is read <b>exactly</b>, week by week. A file without a table is read by the AI — check its wording.</div></div>
+          <div class="step"><span class="num c2">2</span><div>Each week lands in its own week, under the <b>school's dates and holidays</b>.</div></div>
+          <div class="step"><span class="num c3">3</span><div>A language scheme with Listening / Reading / Writing / Grammar columns opens on the <b>Language</b> template.</div></div>
+          <div class="step"><span class="num c4">4</span><div>If the sheet already has your work, the upload becomes a <b>new scheme</b> — nothing is overwritten.</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 7 · Section: lesson plans -->
+<section class="slide" data-title="Linking lesson plans" style="background:linear-gradient(135deg,#064E3B,#0A4F29 60%,#14532D)">
+  <div class="blob b1" style="opacity:.35"></div><div class="blob b3" style="opacity:.25"></div>
+  <div class="pad" style="display:flex;flex-direction:column;justify-content:center;color:#fff">
+    <span class="kicker" style="align-self:flex-start;background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.25);color:#FDE68A"><span class="n">5</span>The best part</span>
+    <h1 style="color:#fff;font-size:88px;margin-top:28px">Your scheme and your<br>lesson plans <span style="color:var(--yellow)">stay in step</span></h1>
+    <p class="lead" style="color:#D1FAE5;font-size:28px;max-width:1150px">Write a lesson plan straight from a week of your scheme — and from then on, the scheme's <b style="color:#fff">Lesson Plan</b> column keeps itself up to date with your plans.</p>
+    <div style="display:flex;gap:24px;margin-top:40px;font-size:24px;font-weight:800">
+      <div style="background:rgba(255,255,255,.1);border:2px solid rgba(255,255,255,.2);border-radius:18px;padding:18px 24px">📋 Scheme → ✨ Lesson plan</div>
+      <div style="background:rgba(255,255,255,.1);border:2px solid rgba(255,255,255,.2);border-radius:18px;padding:18px 24px">✏️ Lesson plan → 🔄 Scheme</div>
+    </div>
+  </div>
+</section>
+
+<!-- 8 · Create lesson plan -->
+<section class="slide" data-title="Scheme → lesson plan">
+  <div class="pad">
+    <span class="kicker"><span class="n">6</span>Scheme → lesson plan</span>
+    <h2>Press <span class="hl">Create lesson plan</span> on any week</h2>
+    <p class="lead">The AI writes that week's lesson plan from your scheme — the topic, outline, resources, term and date — and opens it in Lesson Design for you to edit. <span class="try">Try it ↓</span></p>
+    <div style="display:grid;grid-template-columns:1fr 520px;gap:26px;margin-top:22px;align-items:start">
+      <div class="card" style="padding:0;overflow:hidden">
+        <table class="sow">
+          <colgroup><col style="width:12%"><col style="width:18%"><col style="width:40%"><col style="width:30%"></colgroup>
+          <thead><tr><th>Term 2</th><th>Topic</th><th>Outline of Learning Content</th><th>Lesson Plan</th></tr></thead>
+          <tbody>
+            <tr style="height:150px"><td class="wk">Week 2</td><td><b>Plants</b><br><span style="color:#555">What plants need</span></td>
+              <td>Name the parts of a plant and what each does.<br>Do now: sort pictures of living and non-living things.<br>1. Plant detectives  2. Grow a bean</td>
+              <td id="cpcell"></td></tr>
+            <tr style="height:110px"><td class="wk">Week 3</td><td class="ghost">Type the topic…</td><td></td>
+              <td><button class="createbtn" disabled title="Write this week's topic first">✨ Create lesson plan</button><div style="font-size:12px;color:#9CA3AF;margin-top:6px">Needs a topic first</div></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div id="cpdoc" class="card" style="padding:22px;min-height:330px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;color:#9CA3AF;font-weight:700;font-size:19px">
+        The lesson plan will appear here.
+      </div>
+    </div>
+    <div class="note" style="margin-top:20px"><span>🔗</span><div>Back on the scheme, the week shows the plan's name. <b>Click the name to open the plan again.</b> A week can hold several plans.</div></div>
+  </div>
+</section>
+
+<!-- 9 · Sync demo -->
+<section class="slide" data-title="Lesson plan → scheme (automatic)">
+  <div class="pad" style="padding-top:48px">
+    <span class="kicker"><span class="n">7</span>Lesson plan → scheme</span>
+    <h2 style="font-size:46px">Edit a lesson plan — the scheme updates itself</h2>
+    <p class="lead" style="font-size:21px;margin-top:10px"><span class="try" style="font-size:28px">Play with it:</span>&nbsp; rename a plan, delete one, or make a new one for a week. Watch the scheme on the right.</p>
+    <div style="display:grid;grid-template-columns:600px 1fr;gap:26px;margin-top:16px">
+      <div class="card" style="padding:18px 20px">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div style="font-weight:900;color:var(--deep);font-size:19px">📚 My lesson plans</div>
+          <span class="lbl" style="letter-spacing:.08em">Lesson Design</span>
+        </div>
+        <div id="plist" style="margin-top:10px;display:grid;gap:8px"></div>
+        <div style="margin-top:12px;border-top:2px dashed var(--mint);padding-top:12px">
+          <div class="lbl">Make a new lesson plan</div>
+          <div style="display:grid;grid-template-columns:1.4fr 1fr .9fr .9fr auto;gap:8px;margin-top:6px">
+            <input id="ntitle" class="field" style="font-size:15px;padding:8px" value="Seeds and growing">
+            <select id="nsubj" class="field" style="font-size:15px;padding:8px"><option>Science</option><option>Mathematics</option></select>
+            <select id="nyear" class="field" style="font-size:15px;padding:8px"><option>Year 3</option><option>Year 4</option></select>
+            <select id="nweek" class="field" style="font-size:15px;padding:8px"><option value="1">Week 1</option><option value="2">Week 2</option><option value="3" selected>Week 3</option><option value="4">Week 4</option></select>
+            <button id="nadd" class="tbtn dark" style="padding:8px 12px">Save</button>
+          </div>
+        </div>
+      </div>
+      <div class="card" style="padding:0;overflow:hidden">
+        <div style="padding:10px 16px;font-weight:900;color:var(--deep);font-size:16px;background:var(--mint2);border-bottom:2px solid var(--mint)">📋 Scheme of Work — Science · Year 3 · Term 2 <span id="syncbadge" style="float:right;font-size:13px;color:var(--mid)"></span></div>
+        <table class="sow">
+          <colgroup><col style="width:18%"><col style="width:36%"><col style="width:46%"></colgroup>
+          <thead><tr><th>Term 2</th><th>Topic</th><th>Lesson Plan</th></tr></thead>
+          <tbody id="sbody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="msg" id="syncmsg" style="font-size:18px"></div>
+  </div>
+</section>
+
+<!-- 10 · The rules -->
+<section class="slide" data-title="What updates automatically">
+  <div class="blob b1" style="opacity:.25"></div>
+  <div class="pad">
+    <span class="kicker"><span class="n">8</span>The rules</span>
+    <h2>What keeps itself in step</h2>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:26px;margin-top:28px">
+      <div class="card" style="padding:26px">
+        <div style="font-size:24px;font-weight:900;color:var(--deep)">✏️ Lesson plan → 🔄 Scheme</div>
+        <div class="steps" style="gap:12px">
+          <div class="step" style="font-size:20px"><span class="num c1">1</span><div><b>Rename</b> a plan → the scheme shows the new name.</div></div>
+          <div class="step" style="font-size:20px"><span class="num c2">2</span><div><b>Make</b> a plan with the same subject, year, term and week → it joins that week.</div></div>
+          <div class="step" style="font-size:20px"><span class="num c3">3</span><div><b>Delete</b> a plan → it drops off the scheme.</div></div>
+          <div class="step" style="font-size:20px"><span class="num c4">4</span><div><b>Edit</b> a plan → the admin sees your latest version when they open it.</div></div>
+        </div>
+      </div>
+      <div class="card" style="padding:26px">
+        <div style="font-size:24px;font-weight:900;color:var(--deep)">📋 Scheme → ✨ Lesson plan</div>
+        <div class="steps" style="gap:12px">
+          <div class="step" style="font-size:20px"><span class="num c1">1</span><div><b>Create lesson plan</b> writes the plan from the week's topic, outline and resources.</div></div>
+          <div class="step" style="font-size:20px"><span class="num c2">2</span><div><b>Click a plan's name</b> to open it and keep editing.</div></div>
+          <div class="step" style="font-size:20px"><span class="num c3">3</span><div><b>× on a plan</b> takes it off that week. The plan is <u>not</u> deleted, and it won't be added back.</div></div>
+          <div class="step" style="font-size:20px"><span class="num c5">!</span><div>Changing a lesson plan <b>doesn't change your scheme of work</b> — its topics, outline and resources stay as you wrote them. Only the plan's name in the Lesson Plan column updates.</div></div>
+        </div>
+      </div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:26px;margin-top:22px">
+      <div class="note"><span>🛡️</span><div>Only the <b>Lesson Plan column</b> changes by itself — nothing else in your scheme, and an approved scheme <b>stays approved</b>.</div></div>
+      <div class="tip"><span class="ic">💡</span><div>It updates while the Zera Suite is open. Changes made elsewhere arrive the next time you open the app.</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 11 · Submit -->
+<section class="slide" data-title="Submit for checking">
+  <div class="pad">
+    <span class="kicker"><span class="n">9</span>Send it in</span>
+    <h2>Submit, and follow it to Approved</h2>
+    <p class="lead">Press <b>Submit</b>. Your scheme goes to the admin's <b>Schemes of Work</b> page, under your own name. <span class="try">Click through ↓</span></p>
+    <div style="display:flex;gap:14px;margin-top:30px;align-items:stretch" id="flow">
+      <button class="card fl" data-i="0" style="flex:1;padding:22px;text-align:left;border-width:3px">
+        <div style="font-size:40px">📝</div><div style="font-size:23px;font-weight:900;color:var(--deep);margin-top:6px">Draft</div><div style="font-size:17px;color:var(--muted);margin-top:4px">Only you can see it.</div></button>
+      <div style="align-self:center;font-size:36px;color:var(--mid)">➜</div>
+      <button class="card fl" data-i="1" style="flex:1;padding:22px;text-align:left;border-width:3px">
+        <div style="font-size:40px">📨</div><div style="font-size:23px;font-weight:900;color:var(--deep);margin-top:6px">Submitted</div><div style="font-size:17px;color:var(--muted);margin-top:4px">Waiting for checking.</div></button>
+      <div style="align-self:center;font-size:36px;color:var(--mid)">➜</div>
+      <button class="card fl" data-i="2" style="flex:1;padding:22px;text-align:left;border-width:3px">
+        <div style="font-size:40px">🟡</div><div style="font-size:23px;font-weight:900;color:#B45309;margin-top:6px">Changes requested</div><div style="font-size:17px;color:var(--muted);margin-top:4px">Read the comment, fix, Resubmit.</div></button>
+      <div style="align-self:center;font-size:36px;color:var(--mid)">➜</div>
+      <button class="card fl" data-i="3" style="flex:1;padding:22px;text-align:left;border-width:3px">
+        <div style="font-size:40px">✅</div><div style="font-size:23px;font-weight:900;color:var(--mid);margin-top:6px">Approved</div><div style="font-size:17px;color:var(--muted);margin-top:4px">Ready to use.</div></button>
+    </div>
+    <div id="flowinfo" class="note" style="margin-top:22px;min-height:96px;font-size:21px"></div>
+    <div class="tip" style="margin-top:18px"><span class="ic">🔁</span><div>You can keep editing after you submit — the admin always sees your latest version. Changing an <b>approved</b> scheme (other than the Lesson Plan column) sends it back for checking.</div></div>
+  </div>
+</section>
+
+<!-- 12 · Admin view -->
+<section class="slide" data-title="For reviewers: checking a scheme">
+  <div class="pad" style="padding-top:50px">
+    <span class="kicker"><span class="n">10</span>For reviewers</span>
+    <h2 style="font-size:46px">Admin → Schemes of Work</h2>
+    <p class="lead" style="font-size:21px;margin-top:10px">Filter by status, division, term or teacher folder — just like the lesson plan Review Pipeline. <span class="try" style="font-size:28px">Try the buttons ↓</span></p>
+    <div class="card" style="margin-top:16px;padding:0;overflow:hidden">
+      <table class="sow" style="font-size:15px">
+        <colgroup><col style="width:9%"><col style="width:34%"><col style="width:17%"><col style="width:24%"><col style="width:16%"></colgroup>
+        <thead><tr><th style="background:var(--mint2);color:#64748b;border-color:var(--mint)">TERM</th><th style="background:var(--mint2);color:#64748b;border-color:var(--mint)">TITLE / TOPIC</th><th style="background:var(--mint2);color:#64748b;border-color:var(--mint)">SUBMITTED</th><th style="background:var(--mint2);color:#64748b;border-color:var(--mint)">APPROVAL</th><th style="background:var(--mint2);color:#64748b;border-color:var(--mint)">ACTIONS</th></tr></thead>
+        <tbody><tr>
+          <td style="border-color:var(--mint);font-weight:900;color:var(--deep)">📄 Term 2</td>
+          <td style="border-color:var(--mint)"><div style="font-weight:900;color:var(--deep);font-size:17px">Science · Year 3</div><div style="color:#4b6b5f;font-weight:700">Plants, Animals, Rocks</div>
+            <div style="font-size:12px;font-weight:900;letter-spacing:.08em;color:#94a3b8;margin-top:3px">KS1 &amp; KS2 · NORMAL &nbsp; 👤 MS AISYAH</div></td>
+          <td style="border-color:var(--mint);font-size:13px;font-weight:800;color:#64748b">📅 8 DEC 2026, 9:13 AM<div id="adstamp"></div></td>
+          <td style="border-color:var(--mint)" id="adappr"></td>
+          <td style="border-color:var(--mint)"><button class="tbtn dark" id="adview">👁 View</button></td>
+        </tr>
+        <tr id="adnote" style="display:none"><td style="border-color:var(--mint)"></td><td colspan="4" style="border-color:var(--mint)"><div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:10px;padding:10px 12px"><div style="font-size:12px;font-weight:900;letter-spacing:.12em;color:#EF4444">RETURNED TO TEACHER</div><div style="font-weight:800;color:#B91C1C" id="adnotetext"></div></div></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div id="adpanel" style="margin-top:16px"></div>
+    <div class="note" style="margin-top:16px"><span>🗂️</span><div>Each teacher's schemes sit in a <b>folder under their name</b>. The download button on a folder (or <b>Download N Schemes</b>) saves them as a zip, one folder per teacher — ready for SharePoint.</div></div>
+  </div>
+</section>
+
+<!-- 13 · Download -->
+<section class="slide" data-title="Download and print">
+  <div class="blob b2" style="opacity:.3"></div>
+  <div class="pad">
+    <span class="kicker"><span class="n">11</span>Share it</span>
+    <h2>Download in the school's form</h2>
+    <p class="lead"><b>Download HTML</b> gives you one file in the school's own layout — the crest, YEAR and SUBJECT, the green week column and the gold Remark column. Open it and press <b>Print / Save as PDF</b>.</p>
+    <div class="card" style="margin-top:28px;padding:22px 26px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start">
+        <img src="%%LOGO%%" alt="" style="height:52px">
+        <div style="text-align:right;font-weight:900;font-size:13px;letter-spacing:.12em">ACADEMIC YEAR<div style="font-size:18px;letter-spacing:0">2026/2027</div></div>
+      </div>
+      <div style="text-align:center;font-weight:900;font-size:26px;margin:6px 0 10px">SCHEME OF WORK</div>
+      <table class="sow" style="font-size:13px">
+        <colgroup><col style="width:7%"><col style="width:10%"><col style="width:9%"><col style="width:9%"><col style="width:9%"><col style="width:9%"><col style="width:9%"><col style="width:11%"><col style="width:13%"><col style="width:14%"></colgroup>
+        <thead>
+          <tr><th rowspan="2">Term 2</th><th rowspan="2">Date</th><th rowspan="2">Topic</th><th colspan="4">Outline of Learning Content</th><th rowspan="2">Suggested Resources</th><th rowspan="2">Lesson Plan</th><th rowspan="2" class="rem">Remark</th></tr>
+          <tr><th class="str">Listening/ Speaking</th><th class="str">Reading</th><th class="str">Writing</th><th class="str">Language Focus/ Grammar</th></tr>
+        </thead>
+        <tbody>
+          <tr><td class="wk">Week 3</td><td>18.1.2027 - 22.1.2027</td><td>Stories</td><td>Retell a fable</td><td>Read and predict</td><td>Write an ending</td><td>Past tense</td><td>Fable cards</td><td style="color:#047857;text-decoration:underline">Fables we love</td><td>22.1.2027 PH - Thaipusam</td></tr>
+          <tr style="background:#E4E4E7"><td class="wk"></td><td>8.2.2027 - 12.2.2027</td><td colspan="7" style="text-align:center;font-weight:800;color:#3F3F46">MID-TERM BREAK</td><td>8-9.2.2027 PH - CNY (Replacement)</td></tr>
+        </tbody>
+      </table>
+      <div style="font-size:14px;color:var(--muted);margin-top:8px;font-weight:600">↑ The Language template, as it prints.</div>
+    </div>
+  </div>
+</section>
+
+<!-- 14 · Quiz -->
+<section class="slide" data-title="Check yourself">
+  <div class="pad" style="padding-top:44px">
+    <span class="kicker"><span class="n">12</span>Quick check</span>
+    <h2 style="font-size:44px">Check yourself — 5 quick questions</h2>
+    <div id="quiz" style="display:grid;grid-template-columns:1fr 1fr;gap:14px 22px;margin-top:18px"></div>
+    <div style="display:flex;gap:14px;align-items:center;margin-top:16px">
+      <button class="navb primary" id="qcheck" style="font-size:18px;padding:13px 24px">Check my answers</button>
+      <button class="navb" id="qreset" style="font-size:18px;padding:13px 20px">Try again</button>
+      <div id="qscore" style="font-size:24px;font-weight:900;color:var(--deep)"></div>
+    </div>
+  </div>
+</section>
+
+<!-- 15 · Done -->
+<section class="slide" data-title="You're ready" style="background:linear-gradient(135deg,#FEF9C3,#FDFBF7 45%,#D1FAE5)">
+  <div class="blob b1"></div><div class="blob b2"></div>
+  <div class="pad" style="display:flex;flex-direction:column;justify-content:center">
+    <div style="font-size:84px">🎉</div>
+    <h1 style="margin-top:10px">You're ready!</h1>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:30px;max-width:1300px">
+      <div class="card" style="padding:22px"><div style="font-size:34px">🧭</div><div style="font-size:22px;font-weight:900;color:var(--deep);margin-top:6px">Set up</div><div style="font-size:18px;color:var(--muted);margin-top:6px">Key stage, template, subject, year, term.</div></div>
+      <div class="card" style="padding:22px"><div style="font-size:34px">✨</div><div style="font-size:22px;font-weight:900;color:var(--deep);margin-top:6px">Fill &amp; link</div><div style="font-size:18px;color:var(--muted);margin-top:6px">Topic → Suggest → Create lesson plan.</div></div>
+      <div class="card" style="padding:22px"><div style="font-size:34px">📨</div><div style="font-size:22px;font-weight:900;color:var(--deep);margin-top:6px">Submit</div><div style="font-size:18px;color:var(--muted);margin-top:6px">The admin always sees your latest version.</div></div>
+    </div>
+    <p class="lead" style="margin-top:30px">Need help? Ask <b>ZeraBot</b> in the corner of the app. <span class="hand">Happy planning!</span></p>
+    <div style="margin-top:20px"><button class="navb" onclick="go(0)" style="font-size:18px">↺ Back to the start</button></div>
+  </div>
+</section>
+
+<div id="bar">
+  <img class="crest" src="%%LOGO%%" alt="">
+  <span class="ttl">Scheme of Work · Teacher Guide</span>
+  <div id="dots"></div>
+  <span id="count"></span>
+  <button class="navb" id="prev">← Back</button>
+  <button class="navb primary" id="next">Next →</button>
+</div>
+</div>
+
+<script>
+(() => {
+  /* ── Deck ─────────────────────────────────────────────── */
+  const stage = document.getElementById("stage");
+  const slides = [...document.querySelectorAll(".slide")];
+  let cur = 0;
+  const fit = () => {
+    const s = Math.min(window.innerWidth / 1600, window.innerHeight / 900) * 0.98;
+    stage.style.transform = `translate(-50%,-50%) scale(${s})`;
+  };
+  window.addEventListener("resize", fit); fit();
+
+  const dots = document.getElementById("dots");
+  slides.forEach((sl, i) => {
+    const b = document.createElement("button");
+    b.title = `${i + 1}. ${sl.dataset.title}`;
+    b.onclick = () => go(i);
+    dots.appendChild(b);
+  });
+  const toc = document.getElementById("toc");
+  slides.forEach((sl, i) => {
+    if (i < 2) return;
+    const b = document.createElement("button");
+    b.className = "card";
+    b.style.cssText = "display:flex;align-items:center;gap:16px;padding:14px 18px;text-align:left;font-size:21px;font-weight:800;color:#064E3B;border-width:2px";
+    b.innerHTML = `<span style="flex:0 0 auto;width:38px;height:38px;border-radius:12px;background:${["#059669","#0EA5E9","#8B5CF6","#EC4899","#F59E0B"][i % 5]};color:#fff;display:grid;place-items:center;font-weight:900">${i - 1}</span>${sl.dataset.title}`;
+    b.onclick = () => go(i);
+    toc.appendChild(b);
+  });
+
+  window.go = (i) => {
+    i = Math.max(0, Math.min(slides.length - 1, i));
+    slides.forEach((s, j) => {
+      s.classList.toggle("on", j === i);
+      s.classList.toggle("back", j < i);
+    });
+    cur = i;
+    [...dots.children].forEach((d, j) => d.classList.toggle("on", j === i));
+    document.getElementById("count").textContent = `${i + 1} / ${slides.length}`;
+    document.getElementById("prev").disabled = i === 0;
+    document.getElementById("next").disabled = i === slides.length - 1;
+    document.getElementById("progress").style.width = `${((i + 1) / slides.length) * 100}%`;
+    try { history.replaceState(null, "", `#${i + 1}`); } catch (e) {}
+  };
+  document.getElementById("prev").onclick = () => go(cur - 1);
+  document.getElementById("next").onclick = () => go(cur + 1);
+  document.addEventListener("keydown", (e) => {
+    const t = e.target.tagName;
+    if (t === "INPUT" || t === "TEXTAREA" || t === "SELECT") return;
+    if (e.key === "ArrowRight" || e.key === "PageDown" || e.key === " ") { e.preventDefault(); go(cur + 1); }
+    if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); go(cur - 1); }
+    if (e.key === "Home") go(0);
+    if (e.key === "End") go(slides.length - 1);
+  });
+  const start = Number((location.hash || "").slice(1));
+  go(start >= 1 && start <= slides.length ? start - 1 : 0);
+
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+  /* ── 3 · Toolbar tour ────────────────────────────────── */
+  const TB = {
+    new: "📄 <b>New Scheme</b> — start a fresh, empty sheet. The one you had open stays in <b>My schemes</b>.",
+    up: "⬆ <b>Upload Scheme</b> — bring in the scheme you already have (Word, PDF, Excel or a web page). It's poured into the school's template.",
+    my: "▾ <b>My schemes</b> — open any scheme you've made before. You only ever see <b>your own</b> schemes here.",
+    all: "✨ <b>Suggest all weeks</b> — the AI fills every week that has a topic but no outline yet.",
+    dl: "⬇ <b>Download HTML</b> — one file in the school's form. Open it to print or save as PDF.",
+    sub: "➤ <b>Submit</b> — send the scheme to the admin for checking. It changes to <b>Resubmit</b> if it comes back with changes.",
+    del: "🗑 <b>Delete</b> — remove this scheme for good (you'll be asked first).",
+  };
+  document.querySelectorAll("#toolbar [data-k]").forEach((b) => {
+    b.onclick = () => {
+      document.querySelectorAll("#toolbar [data-k]").forEach((x) => (x.style.outline = ""));
+      b.style.outline = "4px solid #FACC15";
+      const info = document.getElementById("tbinfo");
+      info.innerHTML = `<div>${TB[b.dataset.k]}</div>`;
+      info.classList.remove("flash"); void info.offsetWidth; info.classList.add("flash");
+    };
+  });
+
+  /* ── 4 · Set-up demo ─────────────────────────────────── */
+  const KS = [
+    { id: "ks12", label: "KS1 & KS2", years: "Year 1 – Year 6", from: 1, to: 6 },
+    { id: "ks3", label: "KS3", years: "Year 7 – Year 9", from: 7, to: 9 },
+    { id: "ks4", label: "KS4", years: "Year 10 – Year 11", from: 10, to: 11 },
+  ];
+  const SUBJ = ["Science", "Mathematics", "English", "Bahasa Melayu", "Life Competencies"];
+  const isLang = (s) => /english|bahasa|mandarin|chinese|language/i.test(s);
+  const CAL = {
+    1: [["Week 1", "26.8.2026 - 28.8.2026", "25.8.2026: Prophet Muhammad's Birthday"], ["Week 2", "31.8.2026 - 4.9.2026", "31.8.2026: Merdeka Day"], ["Week 3", "7.9.2026 - 11.9.2026", ""]],
+    2: [["Week 1", "6.1.2027 - 8.1.2027", ""], ["Week 2", "11.1.2027 - 15.1.2027", ""], ["Week 3", "18.1.2027 - 22.1.2027", "22.1.2027 PH - Thaipusam"]],
+    3: [["Week 1", "", ""], ["Week 2", "", ""], ["Week 3", "", ""]],
+  };
+  const st = { ks: "ks12", tpl: "normal", subj: "Science", year: "Year 3", term: 2 };
+  const setupMsg = (t, warn) => { const m = document.getElementById("setupmsg"); m.textContent = t; m.className = "msg" + (warn ? " warn" : ""); };
+  function renderSetup() {
+    const ks = document.getElementById("ks");
+    ks.innerHTML = KS.map((k) => `<button class="chipbtn ${st.ks === k.id ? "on" : ""}" data-ks="${k.id}">${esc(k.label)}<small>${k.years}</small></button>`).join("");
+    ks.querySelectorAll("button").forEach((b) => (b.onclick = () => {
+      st.ks = b.dataset.ks;
+      const k = KS.find((x) => x.id === st.ks);
+      st.year = `Year ${k.from}`;
+      setupMsg(`${k.label} — the Year list now shows ${k.years}.`);
+      renderSetup();
+    }));
+    const tpl = document.getElementById("tpl");
+    tpl.innerHTML = [["normal", "Normal", "One outline column"], ["language", "Language", "4 strands"]].map(([id, l, s]) => `<button class="chipbtn ${st.tpl === id ? "on" : ""}" data-t="${id}">${l}<small>${s}</small></button>`).join("");
+    tpl.querySelectorAll("button").forEach((b) => (b.onclick = () => { st.tpl = b.dataset.t; setupMsg(st.tpl === "language" ? "Language: the outline is split into four strands — look at the table." : "Normal: one Outline of Learning Content column."); renderSetup(); }));
+    const subj = document.getElementById("subj");
+    subj.innerHTML = SUBJ.map((s) => `<option ${s === st.subj ? "selected" : ""}>${s}</option>`).join("");
+    subj.onchange = () => {
+      st.subj = subj.value;
+      st.tpl = isLang(st.subj) ? "language" : "normal";
+      setupMsg(isLang(st.subj) ? `${st.subj} is a language, so the sheet switched to the Language template.` : `${st.subj} uses the Normal template.`);
+      renderSetup();
+    };
+    const k = KS.find((x) => x.id === st.ks);
+    const year = document.getElementById("year");
+    year.innerHTML = Array.from({ length: k.to - k.from + 1 }, (_, i) => `Year ${k.from + i}`).map((y) => `<option ${y === st.year ? "selected" : ""}>${y}</option>`).join("");
+    year.onchange = () => { st.year = year.value; };
+    const term = document.getElementById("term");
+    term.innerHTML = [1, 2, 3].map((t) => `<button class="chipbtn ${st.term === t ? "on" : ""}" data-term="${t}">Term ${t}</button>`).join("");
+    term.querySelectorAll("button").forEach((b) => (b.onclick = () => {
+      st.term = Number(b.dataset.term);
+      setupMsg(st.term === 3 ? "Term 3 dates aren't published yet — you type them into the Date column." : `Term ${st.term}: the school's dates and holidays are already filled in.`);
+      renderSetup();
+    }));
+    const lang = st.tpl === "language";
+    const head = lang
+      ? `<tr><th rowspan="2" style="width:11%">Term ${st.term}</th><th rowspan="2" style="width:19%">Date</th><th colspan="4">Outline of Learning Content</th><th rowspan="2" class="rem" style="width:22%">Remark</th></tr>
+         <tr><th class="str">Listening/ Speaking</th><th class="str">Reading</th><th class="str">Writing</th><th class="str">Grammar</th></tr>`
+      : `<tr><th style="width:12%">Term ${st.term}</th><th style="width:22%">Date</th><th style="width:14%">Topic</th><th>Outline of Learning Content</th><th class="rem" style="width:24%">Remark</th></tr>`;
+    const rows = CAL[st.term].map(([w, d, r]) => lang
+      ? `<tr style="height:62px"><td class="wk">${w}</td><td>${d || '<span style="color:#C8CCD0">d.m.yyyy - d.m.yyyy</span>'}</td><td></td><td></td><td></td><td></td><td>${esc(r)}</td></tr>`
+      : `<tr style="height:62px"><td class="wk">${w}</td><td>${d || '<span style="color:#C8CCD0">d.m.yyyy - d.m.yyyy</span>'}</td><td></td><td></td><td>${esc(r)}</td></tr>`).join("");
+    document.getElementById("setuptable").innerHTML = `<div class="card" style="padding:0;overflow:hidden"><div style="padding:10px 14px;font-weight:900;color:#064E3B;background:#F0FDF4;border-bottom:2px solid #D1FAE5">${esc(st.subj)} · ${esc(st.year)} · Term ${st.term} <span style="float:right;font-size:13px;color:#059669">${k.label} · ${lang ? "Language" : "Normal"}</span></div><table class="sow" style="font-size:13px">${head}${rows}</table></div>`;
+  }
+  renderSetup();
+
+  /* ── 5 · Suggest demo ────────────────────────────────── */
+  const IDEAS = (t) => [
+    { sub: `What ${t.toLowerCase()} need`, out: `Learn what ${t.toLowerCase()} need to stay healthy.\nDo now: sort picture cards into living and non-living.\n1. ${t} detectives — spot the parts\n2. Grow a bean in a bag\n3. Label a diagram\nGroup activity: make a class poster.`, res: `Picture cards · Beans, bags, cotton wool\nOak National Academy — "${t}" KS1 lessons\nBBC Bitesize — ${t.toLowerCase()} video` },
+    { sub: `${t} around our school`, out: `Explore ${t.toLowerCase()} in our own school grounds.\nDo now: "Where have you seen ${t.toLowerCase()} today?"\n1. Nature walk with a checklist\n2. Sketch and compare\n3. Share findings in pairs\nWorksheet: my ${t.toLowerCase()} spotter sheet.`, res: `Clipboards, checklist, magnifying glasses\nTwinkl — "${t} hunt" checklist\nCambridge resources — ${t.toLowerCase()} unit` },
+  ];
+  let ideaN = 0;
+  const typeInto = (el, text) => new Promise((res) => {
+    el.textContent = ""; el.classList.remove("ghost");
+    let i = 0;
+    const tick = () => { el.textContent = text.slice(0, i); i += 4; if (i <= text.length + 4) setTimeout(tick, 12); else res(); };
+    tick();
+  });
+  async function suggest(regen) {
+    const t = document.getElementById("ftopic").value.trim();
+    const msg = document.getElementById("fillmsg");
+    if (!t) {
+      const inp = document.getElementById("ftopic");
+      inp.classList.remove("shake"); void inp.offsetWidth; inp.classList.add("shake");
+      msg.className = "msg warn"; msg.textContent = "Type this week's topic first — the ideas are written from it.";
+      return;
+    }
+    if (regen) ideaN = (ideaN + 1) % 2;
+    const idea = IDEAS(t.charAt(0).toUpperCase() + t.slice(1))[ideaN];
+    msg.className = "msg"; msg.textContent = regen ? "↻ A different idea for the same topic…" : "✨ Writing from your topic…";
+    await Promise.all([
+      typeInto(document.getElementById("fsub"), idea.sub),
+      typeInto(document.getElementById("fout"), idea.out),
+      typeInto(document.getElementById("fres"), idea.res),
+    ]);
+    msg.textContent = "Done! Now read it and change anything you like — it's your scheme.";
+  }
+  document.getElementById("fsugg").onclick = () => suggest(false);
+  document.getElementById("fregen").onclick = () => suggest(true);
+
+  /* ── 8 · Create lesson plan demo ─────────────────────── */
+  let cpTitle = "Plants — What plants need";
+  const cpcell = document.getElementById("cpcell");
+  const cpdoc = document.getElementById("cpdoc");
+  function cpEmpty() {
+    cpcell.innerHTML = `<button class="createbtn" id="cpbtn">✨ Create lesson plan</button>`;
+    document.getElementById("cpbtn").onclick = cpCreate;
+  }
+  function cpChip() {
+    cpcell.innerHTML = `<div class="plchip"><a id="cpopen">🔗 ${esc(cpTitle)}</a><button class="x" id="cpx" title="Take this lesson plan off this week">×</button></div>`;
+    document.getElementById("cpopen").onclick = cpShowDoc;
+    document.getElementById("cpx").onclick = () => { cpEmpty(); cpdoc.innerHTML = `<div>The plan is taken off Week 2 — it isn't deleted, and you can still find it in your lesson plans.<br><br><button class="navb" id="cpagain">Start again</button></div>`; document.getElementById("cpagain").onclick = () => { cpdoc.innerHTML = "The lesson plan will appear here."; }; };
+  }
+  function cpShowDoc() {
+    cpdoc.style.cssText += ";align-items:stretch;text-align:left;color:#0D0D0D;justify-content:flex-start";
+    cpdoc.innerHTML = `
+      <div style="display:flex;align-items:center;gap:10px"><span style="font-size:26px">📖</span><b style="color:#064E3B;font-size:20px">Lesson Design</b><span style="margin-left:auto;font-size:12px;font-weight:900;color:#059669;letter-spacing:.1em">✓ SAVED</span></div>
+      <div class="lbl" style="margin-top:12px">Topic (edit me)</div>
+      <input id="cptitle" class="field" value="${esc(cpTitle)}" style="margin-top:4px">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px;font-size:14px;font-weight:700;color:#4b6b5f">
+        <div>📚 Science · Year 3</div><div>🗓 Term 2 · Week 2</div><div>📅 11.1.2027</div><div>⏱ 60 minutes</div>
+      </div>
+      <div style="margin-top:10px;font-size:14px;line-height:1.45;background:#F0FDF4;border-radius:12px;padding:10px 12px">
+        <b>Objective:</b> Name the parts of a plant and what each does.<br>
+        <b>Starter:</b> Sort living and non-living picture cards.<br>
+        <b>Activities:</b> Plant detectives · Grow a bean in a bag<br>
+        <b>Assessment:</b> Label a plant diagram.</div>
+      <div style="font-size:13px;color:#059669;font-weight:800;margin-top:8px">Rename it — the scheme on the left changes too.</div>`;
+    document.getElementById("cptitle").oninput = (e) => {
+      cpTitle = e.target.value || "Lesson plan";
+      const a = document.getElementById("cpopen");
+      if (a) { a.textContent = `🔗 ${cpTitle}`; a.parentElement.classList.remove("flash"); void a.offsetWidth; a.parentElement.classList.add("flash"); }
+    };
+  }
+  function cpCreate() {
+    const b = document.getElementById("cpbtn");
+    b.disabled = true; b.innerHTML = `<span class="spin"></span> Writing…`;
+    b.style.background = "#047857"; b.style.color = "#fff";
+    cpdoc.innerHTML = `<div><span class="spin" style="border-color:#D1FAE5;border-top-color:#059669;width:34px;height:34px"></span><div style="margin-top:12px;color:#059669">The AI is writing Week 2's lesson plan from your scheme…</div></div>`;
+    setTimeout(() => { cpChip(); cpShowDoc(); }, 1600);
+  }
+  cpEmpty();
+
+  /* ── 9 · Sync demo ───────────────────────────────────── */
+  let plans = [
+    { id: 1, title: "Living or not living?", subj: "Science", year: "Year 3", week: 1 },
+    { id: 2, title: "What plants need", subj: "Science", year: "Year 3", week: 2 },
+  ];
+  const topics = ["Living things", "Plants", "Seeds", "Animals"];
+  let nextId = 3;
+  const unlinked = {}; // week → [plan ids taken off]
+  const links = { 1: [1], 2: [2], 3: [], 4: [] };
+  const syncMsg = (t, warn) => { const m = document.getElementById("syncmsg"); m.textContent = t; m.className = "msg" + (warn ? " warn" : ""); };
+  const badge = () => { const b = document.getElementById("syncbadge"); b.textContent = "🔄 updated"; b.classList.remove("flash"); void b.offsetWidth; b.classList.add("flash"); setTimeout(() => (b.textContent = "✓ Saved"), 900); };
+  function sync() {
+    // Drop deleted plans; add matching plans that are not linked and not taken off.
+    for (const w of [1, 2, 3, 4]) links[w] = links[w].filter((id) => plans.some((p) => p.id === id));
+    for (const p of plans) {
+      if (p.subj !== "Science" || p.year !== "Year 3" || !links[p.week]) continue;
+      if (Object.values(links).some((l) => l.includes(p.id))) continue;
+      if ((unlinked[p.week] || []).includes(p.id)) continue;
+      links[p.week].push(p.id);
+    }
+  }
+  function renderSync(flashIds = []) {
+    sync();
+    document.getElementById("plist").innerHTML = plans.map((p) => {
+      const off = Object.entries(unlinked).find(([, ids]) => ids.includes(p.id));
+      return `<div style="display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;background:#F9FAFB;border:2px solid #EEF2F0;border-radius:12px;padding:6px 8px">
+        <input class="field" data-ren="${p.id}" value="${esc(p.title)}" style="font-size:15px;padding:6px 8px;border-width:1px">
+        <span style="font-size:12px;font-weight:800;color:#64748b;white-space:nowrap">${p.subj} · ${p.year} · Wk ${p.week}${off ? ` <span style="color:#B45309">· off the scheme</span>` : ""}</span>
+        <button data-del="${p.id}" class="tbtn red" style="padding:6px 9px" title="Delete this plan">🗑</button></div>`;
+    }).join("") || `<div style="color:#9CA3AF;font-weight:700">No lesson plans yet.</div>`;
+    document.getElementById("sbody").innerHTML = [1, 2, 3, 4].map((w) => `
+      <tr style="height:74px"><td class="wk">Week ${w}</td><td><b>${topics[w - 1]}</b></td>
+      <td>${links[w].map((id) => { const p = plans.find((x) => x.id === id); return `<div class="plchip ${flashIds.includes(id) ? "flash" : ""}"><a>🔗 ${esc(p.title)}</a><button class="x" data-off="${w}:${id}" title="Take this lesson plan off this week">×</button></div>`; }).join("") || `<button class="createbtn" style="font-size:12px;padding:7px">✨ Create lesson plan</button>`}</td></tr>`).join("");
+    document.querySelectorAll("#plist [data-ren]").forEach((inp) => (inp.oninput = () => {
+      const p = plans.find((x) => x.id === Number(inp.dataset.ren));
+      p.title = inp.value || "Lesson plan";
+      document.querySelectorAll("#sbody .plchip").forEach(() => {});
+      // Update the chip in place so typing isn't interrupted.
+      const chip = [...document.querySelectorAll("#sbody [data-off]")].find((x) => x.dataset.off.endsWith(`:${p.id}`));
+      if (chip) { const a = chip.previousElementSibling; a.textContent = `🔗 ${p.title}`; chip.parentElement.classList.remove("flash"); void chip.offsetWidth; chip.parentElement.classList.add("flash"); badge(); syncMsg("Renamed — the scheme shows the new name straight away."); }
+      else syncMsg("Renamed. This plan isn't on the scheme, so nothing there changes.", true);
+    }));
+    document.querySelectorAll("#plist [data-del]").forEach((b) => (b.onclick = () => {
+      const p = plans.find((x) => x.id === Number(b.dataset.del));
+      plans = plans.filter((x) => x !== p);
+      renderSync(); badge();
+      syncMsg(`"${p.title}" was deleted, so it dropped off the scheme.`);
+    }));
+    document.querySelectorAll("#sbody [data-off]").forEach((b) => (b.onclick = () => {
+      const [w, id] = b.dataset.off.split(":").map(Number);
+      links[w] = links[w].filter((x) => x !== id);
+      (unlinked[w] = unlinked[w] || []).push(id);
+      renderSync(); badge();
+      syncMsg(`Taken off Week ${w}. The plan is still in your lesson plans, and it won't be added back to this week.`);
+    }));
+  }
+  document.getElementById("nadd").onclick = () => {
+    const p = { id: nextId++, title: document.getElementById("ntitle").value.trim() || "New lesson", subj: document.getElementById("nsubj").value, year: document.getElementById("nyear").value, week: Number(document.getElementById("nweek").value) };
+    plans.push(p);
+    renderSync([p.id]); badge();
+    if (p.subj !== "Science") syncMsg(`Saved — but not added: the scheme is Science, and this plan is ${p.subj}.`, true);
+    else if (p.year !== "Year 3") syncMsg(`Saved — but not added: the scheme is Year 3, and this plan is ${p.year}.`, true);
+    else syncMsg(`Saved — and it joined Week ${p.week} of the scheme by itself. A week can hold several plans.`);
+    const titles = ["Seeds and growing", "Bean diary", "Minibeasts", "Rock detectives"];
+    document.getElementById("ntitle").value = titles[(nextId) % titles.length];
+  };
+  renderSync();
+
+  /* ── 11 · Status flow ────────────────────────────────── */
+  const FLOW = [
+    "📝 <b>Draft</b> — the scheme saves itself as you work. Nobody else sees it until you press <b>Submit</b>.",
+    "📨 <b>Submitted</b> — it's on the admin's Schemes of Work page, in a folder under <b>your name</b>. Your banner says “Submitted — waiting for checking”.",
+    "🟡 <b>Changes requested</b> — a yellow banner shows the reviewer's comment, e.g. <i>“Weeks 6 and 7 need an outline.”</i> Make the changes, then press <b>Resubmit</b>.",
+    "✅ <b>Approved</b> — a green banner says who approved it and when. New lesson plans can still be added — it stays approved.",
+  ];
+  document.querySelectorAll("#flow .fl").forEach((b) => (b.onclick = () => {
+    document.querySelectorAll("#flow .fl").forEach((x) => (x.style.borderColor = "#D1FAE5"));
+    b.style.borderColor = "#FACC15";
+    const info = document.getElementById("flowinfo");
+    info.innerHTML = `<div>${FLOW[b.dataset.i]}</div>`;
+    info.classList.remove("flash"); void info.offsetWidth; info.classList.add("flash");
+  }));
+  document.querySelector('#flow .fl[data-i="0"]').click();
+
+  /* ── 12 · Reviewer demo ──────────────────────────────── */
+  let ad = "submitted", adNote = "";
+  const stamp = () => new Date().toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).toUpperCase();
+  function renderAdmin() {
+    const chip = { submitted: ["TO CHECK", "#FFFBEB", "#B45309", "#FDE68A"], changes: ["NEEDS FIXING", "#FEF2F2", "#DC2626", "#FECACA"], approved: ["APPROVED", "#ECFDF5", "#047857", "#A7F3D0"] }[ad];
+    const c = `<span style="display:inline-block;font-size:11px;font-weight:900;letter-spacing:.08em;padding:2px 8px;border-radius:999px;background:${chip[1]};color:${chip[2]};border:1px solid ${chip[3]}">${chip[0]}</span>`;
+    const btns = ad === "approved"
+      ? `<div style="display:flex;gap:6px;margin-top:6px"><span class="tbtn" style="padding:7px 10px;color:#047857;background:#ECFDF5;border-color:#A7F3D0">✓ Approved</span><button class="tbtn" id="adundo" style="padding:7px 10px">↺ Undo</button></div>`
+      : `<div style="display:flex;gap:6px;margin-top:6px"><button class="tbtn" id="adok" style="padding:7px 10px;background:#059669;border-color:#059669;color:#fff">✓ Approve</button><button class="tbtn" id="adch" style="padding:7px 10px;background:#FACC15;border-color:#FACC15;color:#422006">💬 Changes</button></div>`;
+    document.getElementById("adappr").innerHTML = c + btns;
+    document.getElementById("adnote").style.display = ad === "changes" ? "" : "none";
+    document.getElementById("adnotetext").textContent = adNote;
+    const ok = document.getElementById("adok"), ch = document.getElementById("adch"), un = document.getElementById("adundo");
+    if (ok) ok.onclick = () => { ad = "approved"; document.getElementById("adstamp").innerHTML = `<span style="color:#047857">✓ APPROVED ${stamp()}</span>`; renderAdmin(); };
+    if (un) un.onclick = () => { ad = "submitted"; document.getElementById("adstamp").innerHTML = ""; renderAdmin(); };
+    if (ch) ch.onclick = () => {
+      document.getElementById("adpanel").innerHTML = `<div class="card" style="padding:16px 18px;display:flex;gap:12px;align-items:center"><b style="color:#064E3B;white-space:nowrap">What needs fixing?</b><input id="adtxt" class="field" value="Weeks 6 and 7 need an outline."><button class="tbtn" id="adsend" style="background:#FACC15;border-color:#FACC15;color:#422006">Send back</button></div>`;
+      document.getElementById("adsend").onclick = () => { adNote = document.getElementById("adtxt").value || "Please check the outline."; ad = "changes"; document.getElementById("adstamp").innerHTML = `<span style="color:#EF4444">💬 RETURNED ${stamp()}</span>`; document.getElementById("adpanel").innerHTML = ""; renderAdmin(); };
+    };
+  }
+  document.getElementById("adview").onclick = () => {
+    document.getElementById("adpanel").innerHTML = `
+      <div class="card" style="padding:14px 16px">
+        <div style="font-weight:900;color:#064E3B">Scheme of Work — Science · Year 3 · Term 2 <span style="font-weight:700;color:#64748b;font-size:14px">· the printed form</span></div>
+        <table class="sow" style="font-size:13px;margin-top:8px"><colgroup><col style="width:10%"><col style="width:18%"><col style="width:46%"><col style="width:26%"></colgroup>
+        <thead><tr><th>Term 2</th><th>Topic</th><th>Outline of Learning Content</th><th>Lesson Plan</th></tr></thead>
+        <tbody><tr><td class="wk">Week 2</td><td>Plants</td><td>Name the parts of a plant and what each does…</td><td><a id="adplan" style="color:#047857;font-weight:800;text-decoration:underline;cursor:pointer">What plants need</a> <span class="hand" style="font-size:22px;color:#EC4899">← click</span></td></tr></tbody></table>
+      </div>`;
+    document.getElementById("adplan").onclick = () => {
+      document.getElementById("adpanel").innerHTML = `
+        <div class="card" style="padding:16px 18px">
+          <div style="display:flex;align-items:center;gap:12px"><button class="tbtn" id="adback">‹ Admin Portal</button><b style="color:#064E3B;font-size:18px">📖 Lesson Design — What plants need</b><span style="margin-left:auto;font-size:12px;font-weight:900;letter-spacing:.1em;color:#64748b;background:#F1F5F9;padding:4px 10px;border-radius:999px">READ-ONLY · LATEST VERSION</span></div>
+          <div style="margin-top:10px;font-size:15px;color:#24453a">The teacher's <b>current</b> plan opens, laid out just like a submitted lesson plan. Nothing can be changed here. <b>‹ Admin Portal</b> brings you back to the same scheme.</div>
+        </div>`;
+      document.getElementById("adback").onclick = () => document.getElementById("adview").click();
+    };
+  };
+  renderAdmin();
+
+  /* ── 14 · Quiz ───────────────────────────────────────── */
+  const Q = [
+    { q: "You rename one of your lesson plans. What happens in your scheme?", a: ["Nothing — you must change it by hand", "The Lesson Plan column shows the new name by itself", "The scheme goes back to Draft"], c: 1 },
+    { q: "Which template splits the outline into Listening/Speaking, Reading, Writing and Grammar?", a: ["Normal", "Language", "KS4"], c: 1 },
+    { q: "Your scheme is approved, then a new lesson plan is added to Week 4. Its status is…", a: ["Still approved", "Back to Submitted", "Changes requested"], c: 0 },
+    { q: "You press × on a plan in the Lesson Plan column. What happens?", a: ["The lesson plan is deleted", "It comes off that week, and won't be added back", "The whole week is cleared"], c: 1 },
+    { q: "You make a Science · Year 3 · Term 2 · Week 3 plan in Lesson Design. Your scheme is Science · Year 3 · Term 2. Where does it go?", a: ["Into Week 3 of that scheme", "Nowhere until you Submit", "Into Week 1"], c: 0 },
+  ];
+  const quiz = document.getElementById("quiz");
+  function renderQuiz() {
+    quiz.innerHTML = Q.map((x, i) => `
+      <div class="card qb" data-q="${i}" style="padding:14px 18px;${i === 4 ? "grid-column:1 / span 2" : ""}">
+        <div style="font-weight:900;color:#064E3B;font-size:18px">${i + 1}. ${esc(x.q)}</div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">${x.a.map((o, j) => `<button class="chipbtn qo" data-o="${j}" style="font-size:15px;padding:8px 12px">${esc(o)}</button>`).join("")}</div>
+        <div class="qf" style="font-weight:800;font-size:15px;margin-top:6px;min-height:20px"></div>
+      </div>`).join("");
+    quiz.querySelectorAll(".qb").forEach((box) => box.querySelectorAll(".qo").forEach((b) => (b.onclick = () => {
+      box.querySelectorAll(".qo").forEach((x) => x.classList.remove("on"));
+      b.classList.add("on");
+    })));
+    document.getElementById("qscore").textContent = "";
+  }
+  document.getElementById("qcheck").onclick = () => {
+    let score = 0;
+    quiz.querySelectorAll(".qb").forEach((box) => {
+      const i = Number(box.dataset.q), pick = box.querySelector(".qo.on"), f = box.querySelector(".qf");
+      box.querySelectorAll(".qo").forEach((b) => { b.style.background = ""; b.style.borderColor = ""; b.style.color = ""; });
+      const right = box.querySelector(`.qo[data-o="${Q[i].c}"]`);
+      if (!pick) { f.style.color = "#B45309"; f.textContent = "Choose an answer."; return; }
+      if (Number(pick.dataset.o) === Q[i].c) { score++; pick.style.background = "#059669"; pick.style.borderColor = "#059669"; pick.style.color = "#fff"; f.style.color = "#047857"; f.textContent = "✓ Correct!"; }
+      else { pick.style.background = "#FEE2E2"; pick.style.borderColor = "#FCA5A5"; pick.style.color = "#B91C1C"; right.style.borderColor = "#059669"; right.style.color = "#047857"; f.style.color = "#B91C1C"; f.textContent = `✗ The answer is: ${Q[i].a[Q[i].c]}`; }
+    });
+    const s = document.getElementById("qscore");
+    s.textContent = `${score} / ${Q.length} ${score === Q.length ? "🌟 Perfect!" : score >= 3 ? "👍 Nearly there!" : "📖 Have another look at the guide."}`;
+  };
+  document.getElementById("qreset").onclick = renderQuiz;
+  renderQuiz();
+})();
+</script>
+</body>
+</html>

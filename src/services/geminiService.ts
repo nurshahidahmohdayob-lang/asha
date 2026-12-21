@@ -3185,6 +3185,172 @@ Keep it practical and specific to the topic. Plain text only — no markdown, no
   };
 }
 
+/** A whole lesson plan for ONE week of a Scheme of Work — every box the plan
+ *  form has, not only the week card.
+ *
+ *  The week generator returns the week's own fields, so a plan made from a
+ *  scheme opened with its summary block empty: no strand, no learning
+ *  objectives, no success criteria. This writes those too, from the same
+ *  scheme row, so the teacher starts from a complete plan and edits it.
+ *
+ *  The scheme row is the brief. Its topic and subtopic are kept as written,
+ *  its "Do now" becomes the introduction and its activities are the lesson's
+ *  activities, expanded rather than replaced. */
+export type SchemePlanDraft = {
+  unit: string;
+  topic: string;
+  subTopic: string;
+  strand: string;
+  learningObjectives: string[];
+  successCriteria: string[];
+  introduction: string;
+  activities: string;
+  assessment: string;
+  resources: string;
+  strandSummary: string;
+  essentialQuestions: string[];
+  keyCompetencies: string[];
+  portfolioEvidence: string[];
+};
+
+export async function planFromSchemeWeek(options: {
+  subject: string;
+  yearGroup: string;
+  term?: number | string;
+  week: string;
+  date?: string;
+  topic: string;
+  subtopic?: string;
+  /** The week's learning content — the outline, or a language scheme's four
+   *  strands, each under its own label. */
+  outline?: string;
+  resources?: string;
+  /** What the plan already says, when filling in a plan made earlier: kept,
+   *  and only the gaps are written. */
+  existing?: string;
+}): Promise<SchemePlanDraft> {
+  if (typeof window !== "undefined") {
+    return callAiProxy("schemePlan", "", options);
+  }
+  const said = (v: any) => (v ?? "").toString().trim();
+  const subject = said(options.subject);
+  const lc = isLifeCompetenciesSubject(subject);
+  const brief = [
+    `Topic: ${said(options.topic) || "(not given)"}`,
+    said(options.subtopic) && `Subtopic: ${said(options.subtopic)}`,
+    said(options.outline) && `Outline of learning content:\n${said(options.outline)}`,
+    said(options.resources) && `Suggested resources:\n${said(options.resources)}`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+
+  const prompt = `You are writing a complete one-week lesson plan for a teacher at Zera International School (Cambridge curriculum, Johor Bahru), from ONE week of their Scheme of Work.
+
+Subject: ${subject || "(not given)"} — use it exactly as given, never a similar subject.
+Class: ${said(options.yearGroup) || "(not given)"}
+${options.term ? `Term: ${options.term}\n` : ""}${said(options.week)}${said(options.date) ? ` (${said(options.date)})` : ""}
+
+WHAT THE SCHEME OF WORK SAYS FOR THIS WEEK — this is the brief, and it outranks your own ideas:
+<<<
+${brief.slice(0, 6000)}
+>>>
+${said(options.existing) ? `\nWHAT THE TEACHER'S PLAN ALREADY SAYS — keep to it; your fields must agree with it:\n<<<\n${said(options.existing).slice(0, 4000)}\n>>>\n` : ""}
+RULES:
+- Keep the scheme's topic and subtopic word for word.
+- The scheme's "Do now" (if it has one) is the introduction. Its activities are the lesson's activities, in its order — expand each into what the class actually does, do not swap in different ones. Its individual/group activity or worksheet is the assessment.
+- Pitch everything for this class's age. British English. Plain text only — no markdown, no asterisks.
+${lc
+    ? `- Life Competencies is a FRAMEWORK, not a coded syllabus: write NO objective codes anywhere. The strand is one or more of: Creative Thinking, Critical Thinking, Learning to Learn and Metacognition, Communication, Collaboration, Social Responsibilities.`
+    : `- Where you are CERTAIN of the official Cambridge framework code for an objective (Stage+Strand+Number, e.g. 3TC.01, 7Ni.02), put it in front of the objective. Never invent one — no code is better than a wrong code. Reference: ${CAMBRIDGE_CURRICULUM_INFO}`}
+
+Return these fields:
+- unit: the Cambridge unit this week belongs to (number and title if known, else a short unit title from the topic).
+- topic: the scheme's topic.
+- subTopic: the scheme's subtopic (if it gave none, ONE narrow slice of the topic, a few words).
+- strand: the curriculum strand(s) this week develops.
+- learningObjectives: 2 or 3 objectives, each one sentence saying what the class will be able to DO by the end, starting with a verb (Identify, Explain, Describe, Compare…). Learning, not activities.
+- successCriteria: 3 or 4 child-friendly "I can…" statements, one for each objective at least, that a pupil could tick off at the end of the lesson.
+- introduction: the "Do now" starter and how the lesson opens, 2 or 3 sentences.
+- activities: the lesson's activities, ONE PER LINE, numbered, each in this shape: "1. Activity name (15 min) — what the class does", complete sentences, with timings that add up to a sensible lesson.
+- assessment: how the teacher checks the objectives were met — the task, and what they look for.
+- resources: what the teacher needs, one item per line.
+- strandSummary: the strand(s) in a short comma-separated line.
+- essentialQuestions: 2 to 4 short big-picture questions that frame the week.
+- keyCompetencies: 3 to 6 short competency words or phrases the lesson develops (e.g. Communication, Collaboration).
+- portfolioEvidence: 2 to 4 short pieces of pupil work from this lesson that could go in a portfolio.`;
+
+  const response = await generateContentWithRetry({
+    contents: { parts: [{ text: prompt }] },
+    config: {
+      responseMimeType: "application/json",
+      // Thinking counts against this too; a full plan cut off at 3,000.
+      maxOutputTokens: 4000,
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          unit: { type: Type.STRING },
+          topic: { type: Type.STRING },
+          subTopic: { type: Type.STRING },
+          strand: { type: Type.STRING },
+          learningObjectives: { type: Type.ARRAY, items: { type: Type.STRING } },
+          successCriteria: { type: Type.ARRAY, items: { type: Type.STRING } },
+          introduction: { type: Type.STRING },
+          activities: { type: Type.STRING },
+          assessment: { type: Type.STRING },
+          resources: { type: Type.STRING },
+          strandSummary: { type: Type.STRING },
+          essentialQuestions: { type: Type.ARRAY, items: { type: Type.STRING } },
+          keyCompetencies: { type: Type.ARRAY, items: { type: Type.STRING } },
+          portfolioEvidence: { type: Type.ARRAY, items: { type: Type.STRING } },
+        },
+        required: [
+          "topic",
+          "subTopic",
+          "strand",
+          "learningObjectives",
+          "successCriteria",
+          "introduction",
+          "activities",
+          "assessment",
+          "resources",
+        ],
+      },
+    },
+  });
+  let parsed: any = {};
+  try {
+    parsed = JSON.parse(response.text || "{}");
+  } catch {
+    throw new Error("The lesson plan came back in a shape that could not be read. Please try again.");
+  }
+  const clean = (v: any) => said(v).replace(/\*\*/g, "").trim();
+  const list = (v: any): string[] =>
+    (Array.isArray(v) ? v : said(v).split("\n"))
+      .map((s: any) => clean(s).replace(/^[-•*]\s*/, ""))
+      .filter(Boolean);
+  // Life Competencies must carry no codes, whatever the model wrote.
+  const noCodes = (s: string) => (lc ? s.replace(/\b\d{1,2}[A-Za-z]{1,3}\.\d{1,2}\b\s*[:–—-]?\s*/g, "").trim() : s);
+  const objectives = list(parsed.learningObjectives).map(noCodes);
+  return {
+    unit: clean(parsed.unit),
+    topic: said(options.topic) || clean(parsed.topic),
+    subTopic: said(options.subtopic) || clean(parsed.subTopic),
+    strand: clean(parsed.strand),
+    learningObjectives: objectives,
+    successCriteria: list(parsed.successCriteria).map((s) =>
+      /^i can\b/i.test(s) ? s.replace(/^i can/i, "I can") : `I can ${s.charAt(0).toLowerCase()}${s.slice(1)}`,
+    ),
+    introduction: clean(parsed.introduction),
+    activities: clean(parsed.activities),
+    assessment: clean(parsed.assessment),
+    resources: clean(parsed.resources),
+    strandSummary: clean(parsed.strandSummary) || clean(parsed.strand),
+    essentialQuestions: list(parsed.essentialQuestions),
+    keyCompetencies: list(parsed.keyCompetencies),
+    portfolioEvidence: list(parsed.portfolioEvidence),
+  };
+}
+
 /** A teacher's own Scheme of Work, read from a file that had no table the
  *  browser could map (a PDF, plain text, an unusual layout), sorted into the
  *  template's columns. This is copying, not writing: the teacher's words go

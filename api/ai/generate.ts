@@ -61,6 +61,7 @@ export default async function handler(req: any, res: any) {
       importLessonPlan,
       suggestReflection,
       suggestSchemeWeek,
+      planFromSchemeWeek,
       importSchemeOfWork,
       translateContent,
       generateEduNotes,
@@ -139,6 +140,10 @@ export default async function handler(req: any, res: any) {
         result = await suggestSchemeWeek(options || {});
         break;
       // A teacher's uploaded scheme with no table the browser could map.
+      // A whole lesson plan for one week of a Scheme of Work.
+      case "schemePlan":
+        result = await planFromSchemeWeek(options || {});
+        break;
       case "schemeImport":
         result = await importSchemeOfWork(options || {});
         break;

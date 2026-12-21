@@ -3662,6 +3662,7 @@ import {
   generateReadingProgram,
   generateEduContent,
   generateWeeklyPlan,
+  planFromSchemeWeek,
   suggestWeeklyInput,
   suggestReflection,
   importLessonPlan,
@@ -3680,7 +3681,7 @@ import {
   askAI,
   generatePosterImage,
 } from "./services/geminiService";
-import type { ChatTurn } from "./services/geminiService";
+import type { ChatTurn, SchemePlanDraft } from "./services/geminiService";
 
 // Initialize Firebase
 const firebaseApp = initializeApp(firebaseConfig);
@@ -13260,7 +13261,7 @@ Return ONLY the raw HTML starting at <!doctype html> — no markdown fences, no 
    *  own plan — the admin's Schemes of Work page always reads, never edits. */
   const openPlanById = async (planId: string, asReviewer = false) => {
     const own = userProjects.find((p: any) => p.id === planId);
-    if (own) return loadProject(own, asReviewer);
+    if (own) return loadProject(asReviewer ? own : await fillSchemePlanGaps(own), asReviewer);
     try {
       const found: any = await store.get("projects", planId);
       if (found) return loadProject(found, asReviewer || found.userId !== user?.uid);
@@ -13268,6 +13269,114 @@ Return ONLY the raw HTML starting at <!doctype html> — no markdown fences, no 
       console.error("Could not open the linked lesson plan:", err);
     }
     alert("That lesson plan could not be opened. It may have been deleted, or it belongs to another teacher.");
+  };
+
+  /** The plan-wide boxes of a lesson plan (Strand, Topic, Subtopic, Learning
+   *  Objective, Success criteria and the rest) from a scheme week's draft.
+   *  A plan made from a scheme is one week, so its summary and its week card
+   *  say the same thing. Competencies and values the school fixes for the
+   *  term are looked up, as everywhere else. */
+  const schemeDraftSummary = (d: SchemePlanDraft, term: string, subj: string) => ({
+    overallTopic: d.topic,
+    subTopic: d.subTopic,
+    strandSummary: curriculumLinkForTerm(term, subj) || d.strandSummary || d.strand,
+    learningObjectiveSummary: d.learningObjectives.join("\n"),
+    successCriteria: d.successCriteria.join("\n"),
+    essentialQuestions: d.essentialQuestions.join("\n"),
+    keyCompetencies:
+      competenciesForTerm(term, subj).join("\n") || d.keyCompetencies.join("\n"),
+    ...(valuesForTerm(term, subj).length
+      ? { zeraValue: valuesForTerm(term, subj).join(", ") }
+      : {}),
+    portfolioEvidence: d.portfolioEvidence.join("\n"),
+  });
+  /** The week card of that plan. */
+  const schemeDraftWeek = (d: SchemePlanDraft, term: string, subj: string) => ({
+    unit: d.unit,
+    topic: d.topic,
+    subTopic: d.subTopic,
+    strand: curriculumLinkForTerm(term, subj) || d.strand,
+    learningObjective: d.learningObjectives.join("\n"),
+    introduction: d.introduction,
+    activities: d.activities,
+    assessment: d.assessment,
+    resources: d.resources,
+  });
+
+  /** A plan made from a scheme before plans were written in full has its
+   *  summary block empty — no learning objectives, no success criteria. On
+   *  the teacher's next open those gaps are written from the plan's own week,
+   *  and ONLY the gaps: anything the teacher has typed stays as it is.
+   *  Returns the project to open (the filled one, or the original). */
+  const fillSchemePlanGaps = async (project: any): Promise<any> => {
+    const lp = project?.content?.lessonPlan;
+    const wk = lp?.weeklyBreakdown?.[0];
+    const empty = (v: any) =>
+      !(Array.isArray(v) ? v.join("") : String(v ?? "")).trim();
+    if (
+      !project?.fromScheme ||
+      project.userId !== user?.uid ||
+      !lp ||
+      !wk ||
+      !(empty(lp.learningObjectiveSummary) || empty(lp.successCriteria))
+    )
+      return project;
+    const term = String(lp.term || "1");
+    const subj = lp.subject || project.content?.subject || "";
+    setGeneratingMessage("Filling in the learning objectives and success criteria…");
+    setIsGenerating(true);
+    try {
+      const draft = await planFromSchemeWeek({
+        subject: subj,
+        yearGroup: lp.class || project.content?.gradeLevel || "",
+        term,
+        week: project.fromScheme.week || `Week ${wk.week || 1}`,
+        topic: wk.topic || lp.overallTopic || "",
+        subtopic: wk.subTopic || lp.subTopic || "",
+        outline: [wk.introduction, wk.activities, wk.assessment]
+          .map((s: any) => String(s || "").trim())
+          .filter(Boolean)
+          .join("\n\n"),
+        resources: wk.resources || "",
+        existing: [
+          wk.learningObjective && `Learning objective: ${wk.learningObjective}`,
+          wk.strand && `Strand: ${wk.strand}`,
+        ]
+          .filter(Boolean)
+          .join("\n"),
+      });
+      if (!draft) return project;
+      const sum: any = schemeDraftSummary(draft, term, subj);
+      const week: any = schemeDraftWeek(draft, term, subj);
+      // The teacher's own objective, where there is one, is the objective.
+      if (!empty(wk.learningObjective) && empty(lp.learningObjectiveSummary))
+        sum.learningObjectiveSummary = wk.learningObjective;
+      const nextLp: any = { ...lp };
+      Object.keys(sum).forEach((k) => {
+        if (empty(nextLp[k])) nextLp[k] = sum[k];
+      });
+      const nextWk: any = { ...wk };
+      ["unit", "subTopic", "strand", "learningObjective", "introduction", "activities", "assessment"].forEach(
+        (k) => {
+          if (empty(nextWk[k])) nextWk[k] = week[k];
+        },
+      );
+      nextLp.weeklyBreakdown = [nextWk, ...lp.weeklyBreakdown.slice(1)];
+      const filled = {
+        ...project,
+        timestamp: Date.now(),
+        content: { ...project.content, lessonPlan: nextLp },
+      };
+      await store.put("projects", project.id, filled);
+      setUserProjects((prev: any[]) => prev.map((p: any) => (p?.id === project.id ? filled : p)));
+      return filled;
+    } catch (err) {
+      // The plan still opens; the teacher can fill the boxes by hand.
+      console.error("Could not fill in the plan from its scheme week:", err);
+      return project;
+    } finally {
+      setIsGenerating(false);
+    }
   };
 
   /** One week of a Scheme of Work, turned into a lesson plan.
@@ -13314,29 +13423,24 @@ Return ONLY the raw HTML starting at <!doctype html> — no markdown fences, no 
     setGeneratingMessage(`Writing a lesson plan for Week ${weekNum}${w.topic ? ` · ${w.topic}` : ""}…`);
     setIsGenerating(true);
     try {
-      const weekData: any = await generateWeeklyPlan(
-        activity,
-        weekNum,
-        {
-          yearGroup: year,
-          lexileLevel,
-          subject: subj,
-          numSlides: 0,
-          numQuestions: 0,
-          questionTypes: [],
-          days: [],
-        },
-        "",
-        topicLine,
-        "",
-      );
-      if (!weekData) throw new Error("The AI did not return a plan. Please try again.");
+      const draft = await planFromSchemeWeek({
+        subject: subj,
+        yearGroup: year,
+        term: w.term,
+        week: w.week,
+        date: w.date,
+        topic: w.topic,
+        subtopic: w.subtopic,
+        outline: w.outline,
+        resources: w.resources,
+      });
+      if (!draft || !draft.activities) throw new Error("The AI did not return a plan. Please try again.");
       const blank = makeBlankLessonPlanContent(subj, year);
       const lp = blank.lessonPlan!;
       // The AI's list already folds in the scheme's resources, but it tends to
       // drop links. Any scheme line it did not carry over (a link, usually) is
       // added back, so nothing the teacher listed goes missing.
-      const aiRes = String(weekData.resources || "").trim();
+      const aiRes = String(draft.resources || "").trim();
       const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
       const missing = w.resources
         .split("\n")
@@ -13351,14 +13455,11 @@ Return ONLY the raw HTML starting at <!doctype html> — no markdown fences, no 
           term: String(w.term || lp.term || "1"),
           academicYear: w.academicYear || lp.academicYear,
           date: isoDate,
-          overallTopic: w.topic.trim() || weekData.topic || "",
-          subTopic: w.subtopic.trim() || weekData.subTopic || "",
+          ...schemeDraftSummary(draft, String(w.term || lp.term || "1"), subj),
           weeklyBreakdown: [
             {
-              ...weekData,
+              ...schemeDraftWeek(draft, String(w.term || lp.term || "1"), subj),
               week: weekNum,
-              topic: w.topic.trim() || weekData.topic || "",
-              subTopic: w.subtopic.trim() || weekData.subTopic || "",
               resources,
             },
           ],
